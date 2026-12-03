@@ -1,23 +1,21 @@
-// VELOCITY 3D — NEON CIRCUIT, R3 parallel attempt (Three.js, Kenney models)
-// Night neon city circuit. 3 series x 3 laps, 6 race cars, 5 AI rivals.
-// Controls: WASD/arrows drive, SHIFT nitro, R restart series.
-// Shot staging: ?shot=start|corner|overtake|boost
-// PREVIEW ONLY — not a contest entry. No bundle, no submit, no git push.
+// VELOCITY 3D — NEON CIRCUIT (rebuild R3, ditulis di sesi build ini)
+// Balapan 3D malam hari: 3 seri kejuaraan x 3 lap, 6 mobil, 5 rival AI.
+// Kendali: WASD/panah, SHIFT nitro, R seri berikutnya.
+// Staging foto: ?shot=start|corner|overtake|boost
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
-// ---------------------------------------------------------------- config
-const TRACK_HALF_W = 7;
-const KART_COUNT = 6;
-const TOTAL_LAPS = 3;
-const TOTAL_SERIES = 3;
-const POINTS = [25, 18, 15, 12, 10, 8];
-const CAR_SCALE = 1.7;      // Kenney race car is 1.35 long -> ~2.3 at this scale
-const params = new URLSearchParams(location.search);
-const SHOT = params.get('shot') || null;
+// ---------- konfigurasi permainan ----------
+const HALF_W = 7;            // setengah lebar lintasan
+const NCARS = 6;
+const LAPS = 3;
+const SERIES = 3;
+const PTS = [25, 18, 15, 12, 10, 8];
+const SCALE = 1.7;           // skala model Kenney (~1,35 panjang -> ~2,3)
+const shot = new URLSearchParams(location.search).get('shot') || null;
 
-// ---------------------------------------------------------------- renderer
+// ---------- renderer, scene, kamera ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -30,141 +28,149 @@ document.getElementById('app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05070f);
 scene.fog = new THREE.Fog(0x070b18, 220, 640);
-
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 1200);
 camera.position.set(0, 40, 90);
 
-// ---------------------------------------------------------------- lights (night)
+// ---------- cahaya malam ----------
 const moon = new THREE.DirectionalLight(0x9db8ff, 0.7);
 moon.position.set(140, 190, 70);
 moon.castShadow = true;
 moon.shadow.mapSize.set(2048, 2048);
-moon.shadow.camera.left = -190; moon.shadow.camera.right = 190;
-moon.shadow.camera.top = 190; moon.shadow.camera.bottom = -190;
+moon.shadow.camera.left = -190;
+moon.shadow.camera.right = 190;
+moon.shadow.camera.top = 190;
+moon.shadow.camera.bottom = -190;
 moon.shadow.camera.far = 520;
 moon.shadow.bias = -0.0004;
 scene.add(moon);
 scene.add(new THREE.HemisphereLight(0x24365e, 0x0a0c12, 0.55));
 
-// ---------------------------------------------------------------- track curve
-const ctrl = [
+// ---------- kurva lintasan ----------
+const ctrlPts = [
   [0, -78], [58, -72], [98, -40], [92, 8], [56, 26], [62, 68],
   [12, 86], [-48, 70], [-74, 28], [-100, -6], [-72, -48], [-36, -66],
 ].map(([x, z]) => new THREE.Vector3(x, 0, z));
-const curve = new THREE.CatmullRomCurve3(ctrl, true, 'centripetal');
-const SAMPLES = 800;
-const pts = curve.getSpacedPoints(SAMPLES);
+const curve = new THREE.CatmullRomCurve3(ctrlPts, true, 'centripetal');
+const N = 800;                       // jumlah sampel sepanjang trek
+const pts = curve.getSpacedPoints(N);
 const trackLen = curve.getLength();
 const cum = [0];
-for (let i = 1; i <= SAMPLES; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
 
+// Frame lokal di sampel i: titik, tangen, normal.
 function frameAt(i) {
-  const a = pts[((i % SAMPLES) + SAMPLES) % SAMPLES];
-  const b = pts[(((i + 1) % SAMPLES) + SAMPLES) % SAMPLES];
-  const c = pts[(((i - 1) % SAMPLES) + SAMPLES) % SAMPLES];
+  const a = pts[((i % N) + N) % N];
+  const b = pts[(((i + 1) % N) + N) % N];
+  const c = pts[(((i - 1) % N) + N) % N];
   const tan = new THREE.Vector3().subVectors(b, c).setY(0).normalize();
-  const nrm = new THREE.Vector3(-tan.z, 0, tan.x);
-  return { a, tan, nrm };
+  return { a, tan, nrm: new THREE.Vector3(-tan.z, 0, tan.x) };
 }
+// Sampel terdekat dari posisi p (pencarian brute force, cukup cepat).
 function nearestSample(p) {
   let best = 0, bd = Infinity;
-  for (let i = 0; i < SAMPLES; i++) {
+  for (let i = 0; i < N; i++) {
     const dx = pts[i].x - p.x, dz = pts[i].z - p.z, d = dx * dx + dz * dz;
     if (d < bd) { bd = d; best = i; }
   }
   return best;
 }
-let cornerIdx = 0, maxTurn = 0;
-for (let i = 0; i < SAMPLES; i += 4) {
+// Cari tikungan paling tajam (untuk staging foto corner) dan lurusan
+// paling lurus (untuk staging foto overtake/boost).
+let cornerIdx = 0, maxTurn = 0, straightIdx = 0, minTurn = Infinity;
+for (let i = 0; i < N; i += 4) {
   const t0 = frameAt(i).tan, t1 = frameAt(i + 12).tan;
   const ang = Math.acos(THREE.MathUtils.clamp(t0.dot(t1), -1, 1));
   if (ang > maxTurn) { maxTurn = ang; cornerIdx = i; }
-}
-let straightIdx = 0, minTurn = Infinity;
-for (let i = 0; i < SAMPLES; i += 4) {
-  const t0 = frameAt(i).tan, t1 = frameAt(i + 12).tan;
-  const ang = Math.acos(THREE.MathUtils.clamp(t0.dot(t1), -1, 1));
   if (ang < minTurn) { minTurn = ang; straightIdx = i; }
 }
 
-// ---------------------------------------------------------------- ground (dark city ground)
+// ---------- tanah kota (gelap) ----------
 const ground = new THREE.Mesh(
   new THREE.CircleGeometry(360, 48),
-  new THREE.MeshStandardMaterial({ color: 0x0b1020, roughness: 1 })
+  new THREE.MeshStandardMaterial({ color: 0x0b1020, roughness: 1 }),
 );
-ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShadow = true;
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.08;
+ground.receiveShadow = true;
 scene.add(ground);
 
-// ---------------------------------------------------------------- asphalt ribbon
-function ribbonGeo(width, y, vertexColors = null) {
+// ---------- pita aspal ----------
+function ribbonGeo(width, y, colorFn = null) {
   const pos = [], col = [], idx = [], uv = [];
   const hw = width / 2;
-  for (let i = 0; i <= SAMPLES; i++) {
+  for (let i = 0; i <= N; i++) {
     const { a, nrm } = frameAt(i);
     pos.push(a.x - nrm.x * hw, y, a.z - nrm.z * hw, a.x + nrm.x * hw, y, a.z + nrm.z * hw);
     uv.push(0, cum[i] / 8, 1, cum[i] / 8);
-    const c = vertexColors ? vertexColors(i) : [1, 1, 1];
+    const c = colorFn ? colorFn(i) : [1, 1, 1];
     col.push(c[0], c[1], c[2], c[0], c[1], c[2]);
-    if (i < SAMPLES) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    if (i < N) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx); g.computeVertexNormals();
+  g.setIndex(idx);
+  g.computeVertexNormals();
   return g;
 }
 const asphaltMat = new THREE.MeshStandardMaterial({
   color: 0x4a5168, roughness: 0.45, metalness: 0.35, envMapIntensity: 0.9,
 });
-const asphaltMesh = new THREE.Mesh(ribbonGeo(TRACK_HALF_W * 2, 0.0), asphaltMat);
-asphaltMesh.receiveShadow = true;
-scene.add(asphaltMesh);
-// red-white kerbs
+const asphalt = new THREE.Mesh(ribbonGeo(HALF_W * 2, 0.0), asphaltMat);
+asphalt.receiveShadow = true;
+scene.add(asphalt);
+
+// ---------- kerb merah-putih ----------
 const RED = [0.85, 0.18, 0.14], WHITE = [0.96, 0.94, 0.88];
 function kerbColor(i) { return (Math.floor(i / 6) % 2 === 0) ? RED : WHITE; }
 function kerbStrip(side, y) {
   const pos = [], col = [], idx = [];
-  for (let i = 0; i <= SAMPLES; i++) {
+  for (let i = 0; i <= N; i++) {
     const { a, nrm } = frameAt(i);
-    const o0 = side * TRACK_HALF_W, o1 = side * (TRACK_HALF_W + 1.5);
+    const o0 = side * HALF_W, o1 = side * (HALF_W + 1.5);
     pos.push(a.x + nrm.x * o0, y, a.z + nrm.z * o0, a.x + nrm.x * o1, y, a.z + nrm.z * o1);
     const c = kerbColor(i);
     col.push(c[0], c[1], c[2], c[0], c[1], c[2]);
-    if (i < SAMPLES) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    if (i < N) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx); g.computeVertexNormals();
+  g.setIndex(idx);
+  g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
-  m.receiveShadow = true; return m;
+  m.receiveShadow = true;
+  return m;
 }
 scene.add(kerbStrip(-1, 0.04));
 scene.add(kerbStrip(1, 0.04));
-// neon edge strips (cyan / magenta) — the neon identity, readable at night
-function neonStrip(side, y, colorHex) {
+
+// ---------- strip neon tepi trek (identitas neon, terbaca di malam hari) ----------
+function neonStrip(side, y, hex) {
   const pos = [], idx = [];
-  const off = side * (TRACK_HALF_W - 0.35);
-  for (let i = 0; i <= SAMPLES; i++) {
+  const off = side * (HALF_W - 0.35);
+  for (let i = 0; i <= N; i++) {
     const { a, nrm } = frameAt(i);
     pos.push(a.x + nrm.x * (off - 0.18), y, a.z + nrm.z * (off - 0.18),
-             a.x + nrm.x * (off + 0.18), y, a.z + nrm.z * (off + 0.18));
-    if (i < SAMPLES) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+      a.x + nrm.x * (off + 0.18), y, a.z + nrm.z * (off + 0.18));
+    if (i < N) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx); g.computeVertexNormals();
+  g.setIndex(idx);
+  g.computeVertexNormals();
   return new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    color: 0x000000, emissive: colorHex, emissiveIntensity: 2.4, roughness: 0.4,
+    color: 0x000000, emissive: hex, emissiveIntensity: 2.4, roughness: 0.4,
   }));
 }
 scene.add(neonStrip(-1, 0.05, 0x00d5ff));
 scene.add(neonStrip(1, 0.05, 0xff2ea6));
-// dashed centre line
+
+// ---------- garis tengah putus-putus ----------
 {
   const pos = [], idx = [];
-  for (let i = 0; i < SAMPLES; i += 12) {
+  for (let i = 0; i < N; i += 12) {
     const { a, nrm } = frameAt(i);
     const f = frameAt(i + 5);
     const w = 0.22;
@@ -178,13 +184,17 @@ scene.add(neonStrip(1, 0.05, 0xff2ea6));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx); g.computeVertexNormals();
+  g.setIndex(idx);
+  g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xd8d4c2, roughness: 0.8, emissive: 0x555544, emissiveIntensity: 0.4 }));
-  m.receiveShadow = true; scene.add(m);
+  m.receiveShadow = true;
+  scene.add(m);
 }
-// start line (checkered)
+
+// ---------- garis start (kotak-kotak) ----------
 {
-  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 16;
+  const cv = document.createElement('canvas');
+  cv.width = 128; cv.height = 16;
   const cx = cv.getContext('2d');
   for (let x = 0; x < 8; x++) for (let y = 0; y < 2; y++) {
     cx.fillStyle = (x + y) % 2 ? '#111111' : '#f5f2ea';
@@ -195,22 +205,22 @@ scene.add(neonStrip(1, 0.05, 0xff2ea6));
   const f0 = frameAt(0), fB = frameAt(-3), fF = frameAt(3);
   const b = new THREE.Vector3().lerpVectors(fB.a, f0.a, 0.5);
   const f = new THREE.Vector3().lerpVectors(f0.a, fF.a, 0.5);
-  const hw = TRACK_HALF_W;
   const g2 = new THREE.BufferGeometry();
   g2.setAttribute('position', new THREE.Float32BufferAttribute([
-    b.x - f0.nrm.x * hw, 0.06, b.z - f0.nrm.z * hw,
-    b.x + f0.nrm.x * hw, 0.06, b.z + f0.nrm.z * hw,
-    f.x - f0.nrm.x * hw, 0.06, f.z - f0.nrm.z * hw,
-    f.x + f0.nrm.x * hw, 0.06, f.z + f0.nrm.z * hw,
+    b.x - f0.nrm.x * HALF_W, 0.06, b.z - f0.nrm.z * HALF_W,
+    b.x + f0.nrm.x * HALF_W, 0.06, b.z + f0.nrm.z * HALF_W,
+    f.x - f0.nrm.x * HALF_W, 0.06, f.z - f0.nrm.z * HALF_W,
+    f.x + f0.nrm.x * HALF_W, 0.06, f.z + f0.nrm.z * HALF_W,
   ], 3));
   g2.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
   g2.setIndex([0, 1, 2, 1, 3, 2]);
   g2.computeVertexNormals();
   const m = new THREE.Mesh(g2, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }));
-  m.receiveShadow = true; scene.add(m);
+  m.receiveShadow = true;
+  scene.add(m);
 }
 
-// ---------------------------------------------------------------- stars
+// ---------- bintang ----------
 {
   const n = 500, pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
@@ -225,18 +235,19 @@ scene.add(neonStrip(1, 0.05, 0xff2ea6));
   scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xbfd4ff, size: 1.6, sizeAttenuation: false, fog: false })));
 }
 
-// ---------------------------------------------------------------- canvas texture helpers
+// ---------- helper tekstur canvas ----------
 function canvasTex(w, h, draw) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
   draw(cv.getContext('2d'), w, h);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
-// building windows texture (emissive): dark facade, random lit windows
-function windowsTexture(baseColor, litRatio) {
+// Tekstur jendela gedung (emissive): fasad gelap, jendela acak menyala.
+function windowsTexture(base, litRatio) {
   return canvasTex(128, 256, (cx, w, h) => {
-    cx.fillStyle = baseColor; cx.fillRect(0, 0, w, h);
+    cx.fillStyle = base; cx.fillRect(0, 0, w, h);
     const cols = 6, rows = 14;
     for (let x = 0; x < cols; x++) for (let y = 0; y < rows; y++) {
       if (Math.random() > litRatio) continue;
@@ -254,7 +265,7 @@ const windowTexes = [
   windowsTexture('#0a1220', 0.55),
 ];
 
-// ---------------------------------------------------------------- props: city buildings (no empty quadrants)
+// ---------- gedung kota (tidak ada kuadran kosong) ----------
 {
   const winMats = windowTexes.map((t) => new THREE.MeshStandardMaterial({
     color: 0x11182a, roughness: 0.9, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.9,
@@ -266,13 +277,13 @@ const windowTexes = [
     const x = (Math.random() - 0.5) * 520, z = (Math.random() - 0.5) * 420;
     const p = new THREE.Vector3(x, 0, z);
     const near = pts[nearestSample(p)];
-    if (Math.hypot(p.x - near.x, p.z - near.z) < TRACK_HALF_W + 16) continue;
+    if (Math.hypot(p.x - near.x, p.z - near.z) < HALF_W + 16) continue;
     const w = 7 + Math.random() * 8, d = 7 + Math.random() * 8, h = 7 + Math.random() * 22;
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), winMats[placed % winMats.length]);
     b.position.set(x, h / 2 - 0.05, z);
     b.castShadow = false; b.receiveShadow = true;
     scene.add(b);
-    // neon roof edge
+    // strip neon di tepi atap
     if (Math.random() < 0.6) {
       const strip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.28, d + 0.2),
         new THREE.MeshStandardMaterial({ color: 0x000000, emissive: neonCols[placed % neonCols.length], emissiveIntensity: 2.2 }));
@@ -283,7 +294,7 @@ const windowTexes = [
   }
 }
 
-// ---------------------------------------------------------------- props: trees, tires, fences (from preview, night-tinted)
+// ---------- pohon, ban, pagar (nuansa malam) ----------
 function makeTree(scale = 1) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(
@@ -298,7 +309,7 @@ function makeTree(scale = 1) {
   });
   return g;
 }
-function scatterTrees(n, minDist, scaleMin, scaleMax, cluster = null) {
+function scatterTrees(n, minDist, sMin, sMax, cluster = null) {
   let placed = 0, guard = 0;
   while (placed < n && guard++ < 800) {
     let x, z;
@@ -310,8 +321,8 @@ function scatterTrees(n, minDist, scaleMin, scaleMax, cluster = null) {
     }
     const p = new THREE.Vector3(x, 0, z);
     const near = pts[nearestSample(p)];
-    if (Math.hypot(p.x - near.x, p.z - near.z) < TRACK_HALF_W + minDist) continue;
-    const t = makeTree(scaleMin + Math.random() * (scaleMax - scaleMin));
+    if (Math.hypot(p.x - near.x, p.z - near.z) < HALF_W + minDist) continue;
+    const t = makeTree(sMin + Math.random() * (sMax - sMin));
     t.position.set(x, 0, z); t.rotation.y = Math.random() * Math.PI * 2;
     scene.add(t); placed++;
   }
@@ -335,10 +346,10 @@ function tireStack(x, z, h = 3) {
   g.position.set(x, 0, z); scene.add(g);
 }
 for (let k = 0; k < 12; k++) {
-  const i = Math.floor((k / 12) * SAMPLES + Math.random() * 20);
+  const i = Math.floor((k / 12) * N + Math.random() * 20);
   const { a, nrm } = frameAt(i);
   const side = Math.random() > 0.5 ? 1 : -1;
-  tireStack(a.x + nrm.x * side * (TRACK_HALF_W + 3.4), a.z + nrm.z * side * (TRACK_HALF_W + 3.4), 2 + Math.floor(Math.random() * 2));
+  tireStack(a.x + nrm.x * side * (HALF_W + 3.4), a.z + nrm.z * side * (HALF_W + 3.4), 2 + Math.floor(Math.random() * 2));
 }
 function fenceArc(i0, i1, side) {
   const postGeo = new THREE.BoxGeometry(0.12, 1.15, 0.12);
@@ -346,7 +357,7 @@ function fenceArc(i0, i1, side) {
   const posts = [];
   for (let i = i0; i <= i1; i += 3) {
     const { a, nrm } = frameAt(i);
-    posts.push([a.x + nrm.x * side * (TRACK_HALF_W + 2.2), a.z + nrm.z * side * (TRACK_HALF_W + 2.2)]);
+    posts.push([a.x + nrm.x * side * (HALF_W + 2.2), a.z + nrm.z * side * (HALF_W + 2.2)]);
   }
   const inst = new THREE.InstancedMesh(postGeo, postMat, posts.length);
   const m4 = new THREE.Matrix4();
@@ -356,7 +367,7 @@ function fenceArc(i0, i1, side) {
     const pos = [], idx = [];
     for (let i = i0; i <= i1; i++) {
       const { a, nrm } = frameAt(i);
-      const x = a.x + nrm.x * side * (TRACK_HALF_W + 2.2), z = a.z + nrm.z * side * (TRACK_HALF_W + 2.2);
+      const x = a.x + nrm.x * side * (HALF_W + 2.2), z = a.z + nrm.z * side * (HALF_W + 2.2);
       pos.push(x, h - 0.04, z, x, h + 0.04, z);
       if (i < i1) { const k = (i - i0) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     }
@@ -370,7 +381,7 @@ function fenceArc(i0, i1, side) {
 fenceArc(60, 210, 1);
 fenceArc(430, 560, -1);
 
-// ---------------------------------------------------------------- billboards (procedural, VELOCITY NEON CIRCUIT)
+// ---------- billboard prosedural (VELOCITY NEON CIRCUIT) ----------
 function billboardTexture(main, sub, accent) {
   return canvasTex(512, 192, (cx, w, h) => {
     const grd = cx.createLinearGradient(0, 0, w, 0);
@@ -402,17 +413,17 @@ function makeBillboard(x, z, rotY, w = 16, h = 6, main = 'VELOCITY', sub = 'NEON
   return g;
 }
 {
-  // big billboard on the main straight (faces the track)
+  // billboard besar di lurusan utama (menghadap trek)
   const { a, tan, nrm } = frameAt(120);
-  const bx = a.x + nrm.x * (TRACK_HALF_W + 16), bz = a.z + nrm.z * (TRACK_HALF_W + 16);
+  const bx = a.x + nrm.x * (HALF_W + 16), bz = a.z + nrm.z * (HALF_W + 16);
   makeBillboard(bx, bz, Math.atan2(tan.x, tan.z) + Math.PI, 20, 7.5, 'VELOCITY', 'NEON CIRCUIT', '#00d5ff');
-  // second billboard near the hairpin (magenta)
+  // billboard kedua dekat hairpin (magenta)
   const c = frameAt(cornerIdx + 60);
-  makeBillboard(c.a.x + c.nrm.x * (TRACK_HALF_W + 15), c.a.z + c.nrm.z * (TRACK_HALF_W + 15),
+  makeBillboard(c.a.x + c.nrm.x * (HALF_W + 15), c.a.z + c.nrm.z * (HALF_W + 15),
     Math.atan2(c.tan.x, c.tan.z) + Math.PI, 14, 5.5, 'NITRO', 'BOOST ZONE', '#ff2ea6');
 }
 
-// ---------------------------------------------------------------- GLB props (Kenney) — loaded in init()
+// ---------- pemuatan GLB (Kenney) — dipanggil di init() ----------
 const gltfLoader = new GLTFLoader();
 function loadGLB(url) {
   return new Promise((resolve, reject) => {
@@ -429,7 +440,7 @@ function placeProp(obj, sIdx, lat, scale, rotY = null) {
   return obj;
 }
 
-// ---------------------------------------------------------------- smoke puffs
+// ---------- asap drift (sprite) ----------
 const smokeTex = (() => {
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
   const cx = cv.getContext('2d');
@@ -460,7 +471,8 @@ function updatePuffs(dt) {
     p.s.position.y += dt * 0.6;
   }
 }
-// sparks (small orange points burst)
+
+// ---------- percikan tabrakan (titik oranye) ----------
 const SPARK_N = 90;
 const sparkGeo = new THREE.BufferGeometry();
 const sparkPos = new Float32Array(SPARK_N * 3);
@@ -499,7 +511,7 @@ function updateSparks(dt) {
   sparkGeo.attributes.position.needsUpdate = true;
 }
 
-// ---------------------------------------------------------------- race cars (Kenney GLB, tinted per kart)
+// ---------- mobil balap (GLB Kenney, warna per pembalap) ----------
 const ROSTER = [
   { color: 0xe63329, num: 7, name: 'YOU', player: true },
   { color: 0x2f7fe0, num: 11, name: 'AZU' },
@@ -531,7 +543,7 @@ function makeFlame() {
   });
   for (const sx of [-0.32, 0.32]) {
     const cone = new THREE.ConeGeometry(0.13, 1.0, 8);
-    cone.rotateX(-Math.PI / 2); // apex points -Z (backward)
+    cone.rotateX(-Math.PI / 2); // ujung mengarah -Z (ke belakang)
     const m = new THREE.Mesh(cone, mat);
     m.position.set(sx, 0.32, -1.25);
     g.add(m);
@@ -545,12 +557,12 @@ function makeFlame() {
   return g;
 }
 function buildCars(carScene) {
-  // Kenney model: forward = +Z, origin at a corner; recenter to its bbox center.
+  // Model Kenney: depan = +Z, origin di sudut; pusatkan ke tengah bbox.
   const box = new THREE.Box3().setFromObject(carScene);
   const c = new THREE.Vector3(); box.getCenter(c);
   karts = ROSTER.map((r) => {
     const inner = carScene.clone();
-    // tint the body material (named 'red' in raceCarRed.glb)
+    // warnai bodi (material bernama 'red' di raceCarRed.glb)
     inner.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = true;
@@ -569,12 +581,12 @@ function buildCars(carScene) {
     const wrap = new THREE.Group();
     inner.position.set(-c.x, -box.min.y + 0.02, -c.z);
     wrap.add(inner);
-    wrap.scale.setScalar(CAR_SCALE);
+    wrap.scale.setScalar(SCALE);
     scene.add(wrap);
-    // nitro flames
+    // api nitro
     const flame = makeFlame();
     wrap.add(flame);
-    // floating position tag
+    // tag posisi melayang
     const { tex, cv } = tagTexture('P6', '#22242c');
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
     tag.scale.set(1.2, 0.9, 1);
@@ -612,16 +624,16 @@ function placeOnTrack(k, sIdx, lat) {
 }
 function resetGrid() {
   karts.forEach((k, i) => {
-    const slot = KART_COUNT - 1 - i;
+    const slot = NCARS - 1 - i;
     const row = Math.floor(slot / 2), col = slot % 2;
-    placeOnTrack(k, SAMPLES - 8 - row * 5, col === 0 ? -2.4 : 2.4);
+    placeOnTrack(k, N - 8 - row * 5, col === 0 ? -2.4 : 2.4);
     k.speed = 0; k.lap = -1; k.finished = false; k.finishTime = 0; k.nitro = 100; k.boosting = false;
     k.slot = slot;
     k.progress = cum[k.sIdx] - trackLen - slot * 0.5;
   });
 }
 
-// ---------------------------------------------------------------- input + state
+// ---------- input + state balapan ----------
 const keys = {};
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
@@ -636,7 +648,7 @@ const clock = new THREE.Clock();
 
 function nextSeriesOrRestart() {
   if (phase === 'seriesDone') {
-    if (seriesIdx < TOTAL_SERIES - 1) {
+    if (seriesIdx < SERIES - 1) {
       seriesIdx++;
       startSeries();
     } else {
@@ -667,7 +679,7 @@ function rankOf(k) {
 }
 function rank() { return rankOf(karts[0]); }
 
-// player physics (arcade) + nitro
+// ---------- fisika pemain (arcade) + nitro ----------
 function stepPlayer(k, dt) {
   const fwd = (keys['ArrowUp'] || keys['KeyW']) ? 1 : 0;
   const back = (keys['ArrowDown'] || keys['KeyS']) ? 1 : 0;
@@ -680,7 +692,7 @@ function stepPlayer(k, dt) {
   else k.nitro = Math.min(100, k.nitro + 7 * dt);
   const idx = nearestSample(k.pos);
   const near = pts[idx];
-  const off = Math.hypot(k.pos.x - near.x, k.pos.z - near.z) > TRACK_HALF_W + 0.6;
+  const off = Math.hypot(k.pos.x - near.x, k.pos.z - near.z) > HALF_W + 0.6;
   k.offTrack = off;
   const maxSpd = off ? 13 : (wantNitro ? 56 : 38);
   if (fwd) k.speed += (wantNitro ? 26 : 15) * dt;
@@ -698,11 +710,13 @@ function stepPlayer(k, dt) {
   if (drifting && Math.random() < 0.25) spawnSparks(k.pos.x - fx * 1.4, 0.25, k.pos.z - fz * 1.4, 6);
   return idx;
 }
+
+// ---------- mengemudi otomatis (AI + autodrive) ----------
 function stepAuto(k, dt, targetSpeed) {
   const { a, tan, nrm } = frameAt(k.sIdx);
   const stepLen = targetSpeed * dt;
-  const ds = Math.round((stepLen / trackLen) * SAMPLES);
-  const next = (k.sIdx + Math.max(1, ds)) % SAMPLES;
+  const ds = Math.round((stepLen / trackLen) * N);
+  const next = (k.sIdx + Math.max(1, ds)) % N;
   const f2 = frameAt(next);
   const desired = new THREE.Vector3(
     f2.a.x + f2.nrm.x * k.lat, 0, f2.a.z + f2.nrm.z * k.lat);
@@ -716,17 +730,19 @@ function stepAuto(k, dt, targetSpeed) {
   k.speed = targetSpeed;
   return next;
 }
+
+// ---------- progres, lap, finis ----------
 function updateProgress(k, idx) {
   if (k.finished) return;
   const prev = k.sIdx;
-  const d = (idx - prev + SAMPLES) % SAMPLES;
-  if (d > 60 && d < SAMPLES - 10) return;
-  if (prev > SAMPLES * 0.85 && idx < SAMPLES * 0.15) k.lap++;
-  if (prev < SAMPLES * 0.15 && idx > SAMPLES * 0.85) k.lap--;
+  const d = (idx - prev + N) % N;
+  if (d > 60 && d < N - 10) return;
+  if (prev > N * 0.85 && idx < N * 0.15) k.lap++;
+  if (prev < N * 0.15 && idx > N * 0.85) k.lap--;
   k.sIdx = idx;
   k.progress = Math.max(k.progress,
     k.lap * trackLen + cum[idx] - (k.slot || 0) * 0.5);
-  if (k.lap >= TOTAL_LAPS && !k.finished) {
+  if (k.lap >= LAPS && !k.finished) {
     k.finished = true; k.finishTime = raceTime;
     if (k.player) endSeries();
   }
@@ -734,14 +750,14 @@ function updateProgress(k, idx) {
 function endSeries() {
   phase = 'seriesDone';
   const order = [...karts].sort((a, b) => b.progress - a.progress);
-  order.forEach((k, i) => { k.points += POINTS[i]; });
+  order.forEach((k, i) => { k.points += PTS[i]; });
   const pos = rank();
   const el = document.getElementById('finish');
   const lines = order.map((k, i) =>
     `${i + 1}. ${k.player ? 'YOU' : k.name}  —  ${k.points} pts${k.finished ? `  (${k.finishTime.toFixed(1)}s)` : ''}`);
   el.textContent =
     `SERIES ${seriesIdx + 1} DONE — YOU P${pos}\n${lines.join('\n')}\n` +
-    (seriesIdx < TOTAL_SERIES - 1 ? 'Press R for Series ' + (seriesIdx + 2) : 'Press R for championship result');
+    (seriesIdx < SERIES - 1 ? 'Press R for Series ' + (seriesIdx + 2) : 'Press R for championship result');
   el.style.display = 'block';
 }
 function showChampionship() {
@@ -752,6 +768,8 @@ function showChampionship() {
   el.textContent = `${champ}\n${lines.join('\n')}\nPress R to restart the championship`;
   el.style.display = 'block';
 }
+
+// ---------- tabrakan antar mobil ----------
 function collide() {
   for (let i = 0; i < karts.length; i++) for (let j = i + 1; j < karts.length; j++) {
     const a = karts[i], b = karts[j];
@@ -762,12 +780,12 @@ function collide() {
       a.pos.x -= nx * push; a.pos.z -= nz * push;
       b.pos.x += nx * push; b.pos.z += nz * push;
       a.speed *= 0.92; b.speed *= 0.92;
-      if (Math.random() < 0.5 && !SHOT) spawnSparks((a.pos.x + b.pos.x) / 2, 0.4, (a.pos.z + b.pos.z) / 2, 10);
+      if (Math.random() < 0.5 && !shot) spawnSparks((a.pos.x + b.pos.x) / 2, 0.4, (a.pos.z + b.pos.z) / 2, 10);
     }
   }
 }
 
-// ---------------------------------------------------------------- HUD
+// ---------- HUD ----------
 const elLap = document.getElementById('lap');
 const elPos = document.getElementById('pos');
 const elSeries = document.getElementById('series');
@@ -782,10 +800,10 @@ const mmCtx = mm.getContext('2d');
 const MM_BOUNDS = { x0: -115, x1: 115, z0: -100, z1: 100 };
 function updateHUD() {
   const p = karts[0];
-  elLap.textContent = `LAP ${Math.max(1, Math.min(p.lap + 1, TOTAL_LAPS))}/${TOTAL_LAPS}`;
-  elPos.textContent = `P${rank()}/${KART_COUNT}`;
+  elLap.textContent = `LAP ${Math.max(1, Math.min(p.lap + 1, LAPS))}/${LAPS}`;
+  elPos.textContent = `P${rank()}/${NCARS}`;
   elPos.style.color = rank() === 1 ? '#ffd94a' : '#ffffff';
-  elSeries.textContent = `SERIES ${seriesIdx + 1}/${TOTAL_SERIES}`;
+  elSeries.textContent = `SERIES ${seriesIdx + 1}/${SERIES}`;
   elTime.textContent = fmtTime(raceTime);
   elSpd.innerHTML = `${Math.round(Math.abs(p.speed) * 5.2)} <small>KM/H</small>`;
   elNitro.style.width = `${p.nitro.toFixed(0)}%`;
@@ -793,7 +811,7 @@ function updateHUD() {
   const order = [...karts].sort((a, b) => b.progress - a.progress);
   elBoard.innerHTML = order.map((k, i) =>
     `<div class="row${k.player ? ' me' : ''}"><span>${i + 1}. ${k.player ? 'YOU' : k.name}</span><span>${k.points} pts</span></div>`).join('');
-  elScore.textContent = `CHAMPIONSHIP PTS — YOU ${p.points}  ·  LAP ${Math.max(1, Math.min(p.lap + 1, TOTAL_LAPS))}/${TOTAL_LAPS}  ·  ${fmtTime(raceTime)}`;
+  elScore.textContent = `CHAMPIONSHIP PTS — YOU ${p.points}  ·  LAP ${Math.max(1, Math.min(p.lap + 1, LAPS))}/${LAPS}  ·  ${fmtTime(raceTime)}`;
   karts.forEach(updateTag);
 }
 function drawMinimap() {
@@ -807,8 +825,8 @@ function drawMinimap() {
   const Z = (z) => oy + (z - MM_BOUNDS.z0) * s;
   mmCtx.clearRect(0, 0, W, H);
   mmCtx.beginPath();
-  for (let i = 0; i <= SAMPLES; i += 4) {
-    const p = pts[i % SAMPLES];
+  for (let i = 0; i <= N; i += 4) {
+    const p = pts[i % N];
     if (i === 0) mmCtx.moveTo(X(p.x), Z(p.z)); else mmCtx.lineTo(X(p.x), Z(p.z));
   }
   mmCtx.closePath();
@@ -822,7 +840,7 @@ function drawMinimap() {
   }
 }
 
-// ---------------------------------------------------------------- camera
+// ---------- kamera kejar ----------
 const camTarget = new THREE.Vector3(0, 8, 40);
 const camLook = new THREE.Vector3();
 function updateCamera(dt) {
@@ -839,7 +857,7 @@ function updateCamera(dt) {
   camera.updateProjectionMatrix();
 }
 
-// ---------------------------------------------------------------- main loop
+// ---------- loop utama ----------
 let frames = 0;
 let fpsEMA = 0;
 function animate() {
@@ -865,13 +883,13 @@ function animate() {
     } else {
       idx = stepPlayer(karts[0], dt);
     }
-    if (SHOT === 'boost') { karts[0].boosting = true; karts[0].nitro = 100; }
+    if (shot === 'boost') { karts[0].boosting = true; karts[0].nitro = 100; }
     updateProgress(karts[0], idx);
     for (let i = 1; i < karts.length; i++) {
       const ai = karts[i];
       const gap = karts[0].progress - ai.progress;
       const spd = ai.aiSpeed + THREE.MathUtils.clamp(gap * 0.02, -2.5, 2.5);
-      // AI boosts on straights when behind (flames show)
+      // AI nge-boost di lurusan saat tertinggal (api kelihatan)
       ai.boosting = gap > 30 && Math.random() < 0.3;
       const ni = stepAuto(ai, dt, ai.boosting ? spd * 1.35 : spd);
       updateProgress(ai, ni);
@@ -899,32 +917,32 @@ function animate() {
     window.__fps = Math.round(fpsEMA * 10) / 10;
     window.__renderInfo = { triangles: renderer.info.render.triangles, calls: renderer.info.render.calls };
   }
-  if (SHOT && frames === 2) window.__shotReady = true;
+  if (shot && frames === 2) window.__shotReady = true;
 }
 
-// ---------------------------------------------------------------- shot staging
+// ---------- staging foto ----------
 function stageShot() {
   phase = 'racing';
   elCount.style.display = 'none';
   document.getElementById('hint').style.display = 'none';
   const P = karts[0];
-  if (SHOT === 'start') {
+  if (shot === 'start') {
     resetGrid();
-  } else if (SHOT === 'corner') {
+  } else if (shot === 'corner') {
     placeOnTrack(P, cornerIdx, -2.5);
     placeOnTrack(karts[1], cornerIdx - 14, 2.0);
     placeOnTrack(karts[2], cornerIdx + 10, 1.0);
     placeOnTrack(karts[3], cornerIdx + 26, -2.0);
     placeOnTrack(karts[4], cornerIdx - 30, -1.0);
     placeOnTrack(karts[5], cornerIdx + 44, 2.4);
-  } else if (SHOT === 'overtake') {
+  } else if (shot === 'overtake') {
     placeOnTrack(P, straightIdx, -2.2);
     placeOnTrack(karts[1], straightIdx + 10, 1.6);
     placeOnTrack(karts[2], straightIdx + 24, -1.4);
     placeOnTrack(karts[3], straightIdx - 22, 2.2);
     placeOnTrack(karts[4], straightIdx + 42, 0.5);
     placeOnTrack(karts[5], straightIdx - 45, -2.6);
-  } else if (SHOT === 'boost') {
+  } else if (shot === 'boost') {
     placeOnTrack(P, straightIdx, 0);
     P.nitro = 100; P.boosting = true;
     placeOnTrack(karts[1], straightIdx + 22, 2.0);
@@ -938,18 +956,18 @@ function stageShot() {
     raceTime += dt;
     for (let i = 0; i < karts.length; i++) {
       const k = karts[i];
-      const spd = i === 0 ? (SHOT === 'boost' ? 52 : 32) : k.aiSpeed;
-      if (i === 0 && SHOT === 'boost') k.boosting = true;
+      const spd = i === 0 ? (shot === 'boost' ? 52 : 32) : k.aiSpeed;
+      if (i === 0 && shot === 'boost') k.boosting = true;
       const ni = stepAuto(k, dt, spd);
       updateProgress(k, ni);
     }
     collide();
   }
-  // clear any collision sparks/smoke from the grid pre-sim
+  // bersihkan percikan/asap dari pra-simulasi grid
   for (let i = 0; i < SPARK_N; i++) sparkLife[i] = 0;
   for (const p of puffs) p.life = 0;
-  if (SHOT === 'corner') {
-    // drift smoke + sparks at the hairpin
+  if (shot === 'corner') {
+    // asap drift + percikan di hairpin
     for (let i = 0; i < 6; i++) spawnPuff(P.pos.x - Math.sin(P.heading) * 1.5, P.pos.z - Math.cos(P.heading) * 1.5, true);
     spawnSparks(P.pos.x, 0.3, P.pos.z, 14);
   }
@@ -965,7 +983,7 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-// ---------------------------------------------------------------- init (async asset loading)
+// ---------- init (muat aset async) ----------
 async function init() {
   const loader = new RGBELoader();
   try {
@@ -990,7 +1008,7 @@ async function init() {
   } catch (e) { console.error('race car GLB failed', e); }
   if (carScene) buildCars(carScene);
   else {
-    // minimal fallback: box cars (keeps the game playable if GLB fails)
+    // fallback minimal: mobil kotak (game tetap bisa dimainkan kalau GLB gagal)
     karts = ROSTER.map((r) => {
       const g = new THREE.Group();
       const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 2.4),
@@ -1010,36 +1028,36 @@ async function init() {
     karts.forEach((k) => { k.mesh.add(k.flame); });
   }
 
-  // Kenney props
+  // Properti Kenney
   try {
     const stand = await loadGLB('./assets/grandStand.glb');
-    placeProp(stand, 120, TRACK_HALF_W + 13, 8);
+    placeProp(stand, 120, HALF_W + 13, 8);
     const stand2 = stand.clone();
-    placeProp(stand2, cornerIdx + 40, -(TRACK_HALF_W + 14), 7);
+    placeProp(stand2, cornerIdx + 40, -(HALF_W + 14), 7);
     const covered = await loadGLB('./assets/grandStandCovered.glb');
-    placeProp(covered, 480, TRACK_HALF_W + 14, 8);
+    placeProp(covered, 480, HALF_W + 14, 8);
   } catch (e) { console.warn('grandstand failed', e); }
   try {
     const post = await loadGLB('./assets/lightPostModern.glb');
-    for (let i = 0; i < SAMPLES; i += 45) {
+    for (let i = 0; i < N; i += 45) {
       const side = (i / 45) % 2 === 0 ? 1 : -1;
       const p = post.clone();
-      placeProp(p, i, side * (TRACK_HALF_W + 3.4), 5);
+      placeProp(p, i, side * (HALF_W + 3.4), 5);
     }
   } catch (e) { console.warn('light posts failed', e); }
   try {
     const pits = await loadGLB('./assets/pitsGarage.glb');
-    placeProp(pits, 30, -(TRACK_HALF_W + 12), 4);
+    placeProp(pits, 30, -(HALF_W + 12), 4);
   } catch (e) { console.warn('pits garage failed', e); }
 
   resetGrid();
   updateHUD();
-  if (SHOT) stageShot();
+  if (shot) stageShot();
   animate();
 }
 init();
 
-// debug hook (probe only)
+// hook debug (hanya untuk probe)
 window.__dbg = () => ({ phase, series: seriesIdx + 1, raceTime: +raceTime.toFixed(1),
   fps: window.__fps || null, render: window.__renderInfo || null,
   karts: karts.map((k) => ({ name: k.name, rank: rankOf(k), lap: k.lap, speed: +k.speed.toFixed(1),
