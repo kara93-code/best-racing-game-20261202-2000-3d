@@ -273,7 +273,7 @@ const windowTexes = [
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x0a0f1e, roughness: 0.9 });
   const neonCols = [0x00d5ff, 0xff2ea6, 0xffd94a, 0x7dffce];
   let placed = 0, guard = 0;
-  while (placed < 30 && guard++ < 600) {
+  while (placed < 48 && guard++ < 900) { // R4: kota lebih padat (30 -> 48 gedung)
     const x = (Math.random() - 0.5) * 520, z = (Math.random() - 0.5) * 420;
     const p = new THREE.Vector3(x, 0, z);
     const near = pts[nearestSample(p)];
@@ -327,7 +327,7 @@ function scatterTrees(n, minDist, sMin, sMax, cluster = null) {
     scene.add(t); placed++;
   }
 }
-scatterTrees(36, 5, 1.0, 1.9);
+scatterTrees(50, 5, 1.0, 1.9); // R4: lebih banyak pohon (36 -> 50)
 {
   const { a } = frameAt(cornerIdx + 26);
   scatterTrees(5, 2, 1.6, 2.2, [a.x, a.z, 26]);
@@ -421,6 +421,16 @@ function makeBillboard(x, z, rotY, w = 16, h = 6, main = 'VELOCITY', sub = 'NEON
   const c = frameAt(cornerIdx + 60);
   makeBillboard(c.a.x + c.nrm.x * (HALF_W + 15), c.a.z + c.nrm.z * (HALF_W + 15),
     Math.atan2(c.tan.x, c.tan.z) + Math.PI, 14, 5.5, 'NITRO', 'BOOST ZONE', '#ff2ea6');
+  // R4: billboard + papan petunjuk tambahan
+  const d = frameAt(500);
+  makeBillboard(d.a.x + d.nrm.x * (HALF_W + 17), d.a.z + d.nrm.z * (HALF_W + 17),
+    Math.atan2(d.tan.x, d.tan.z) + Math.PI, 18, 7, 'CHAMPIONSHIP', 'SEASON 2026', '#7dffce');
+  const e = frameAt(40);
+  makeBillboard(e.a.x + e.nrm.x * (HALF_W + 13), e.a.z + e.nrm.z * (HALF_W + 13),
+    Math.atan2(e.tan.x, e.tan.z) + Math.PI, 10, 4, 'TURN 1', 'BRAKE >>>', '#ffd94a');
+  const f = frameAt(900);
+  makeBillboard(f.a.x + f.nrm.x * (HALF_W + 13), f.a.z + f.nrm.z * (HALF_W + 13),
+    Math.atan2(f.tan.x, f.tan.z) + Math.PI, 10, 4, 'PIT LANE', '<<< SLOW', '#00e5ff');
 }
 
 // ---------- pemuatan GLB (Kenney) — dipanggil di init() ----------
@@ -511,6 +521,32 @@ function updateSparks(dt) {
   sparkGeo.attributes.position.needsUpdate = true;
 }
 
+// ---------- speed trails (garis gerak saat nitro) ----------
+const streaks = [];
+for (let i = 0; i < 16; i++) {
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(0.07, 0.07, 1.4),
+    new THREE.MeshBasicMaterial({ color: 0x7fe7ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  scene.add(m);
+  streaks.push({ m, life: 0 });
+}
+let streakIdx = 0;
+function spawnStreak(x, z, heading) {
+  const s = streaks[streakIdx++ % streaks.length];
+  s.m.position.set(x, 0.5 + Math.random() * 0.6, z);
+  s.m.rotation.y = heading;
+  s.m.material.opacity = 0.55;
+  s.life = 1;
+}
+function updateStreaks(dt) {
+  for (const s of streaks) {
+    if (s.life <= 0) continue;
+    s.life -= dt * 3.2;
+    s.m.material.opacity = Math.max(0, s.life * 0.55);
+  }
+}
+
 // ---------- mobil balap (GLB Kenney, warna per pembalap) ----------
 const ROSTER = [
   { color: 0xe63329, num: 7, name: 'YOU', player: true },
@@ -556,44 +592,139 @@ function makeFlame() {
   g.visible = false;
   return g;
 }
-function buildCars(carScene) {
-  // Model Kenney: depan = +Z, origin di sudut; pusatkan ke tengah bbox.
-  const box = new THREE.Box3().setFromObject(carScene);
-  const c = new THREE.Vector3(); box.getCenter(c);
+// ---------- mobil prosedural detail (R4 — ganti GLB Kenney) ----------
+// Bodi aerodinamis dari profil samping (extrude), kap/bumper, kaca depan,
+// lampu depan/belakang, velg+ban terpisah (roda BERPUTAR), spoiler,
+// cat reflektif clearcoat. Mobil menghadap +Z, panjang sumbu Z.
+const WHEEL_R = 0.32;
+function makeWheel() {
+  const g = new THREE.Group();
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.92 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 0.9, roughness: 0.25 });
+  const tireGeo = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.22, 20);
+  tireGeo.rotateZ(Math.PI / 2); // sumbu ban jadi X (as roda)
+  const tire = new THREE.Mesh(tireGeo, tireMat);
+  tire.castShadow = true;
+  g.add(tire);
+  const rimGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.24, 12);
+  rimGeo.rotateZ(Math.PI / 2);
+  const rim = new THREE.Mesh(rimGeo, rimMat);
+  rim.castShadow = true;
+  g.add(rim);
+  // 3 jeruji (bikin putaran roda kelihatan)
+  const spokeGeo = new THREE.BoxGeometry(0.26, 0.36, 0.05);
+  const spokeMat = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.85, roughness: 0.3 });
+  for (let i = 0; i < 3; i++) {
+    const s = new THREE.Mesh(spokeGeo, spokeMat);
+    s.rotation.x = (i * Math.PI) / 3;
+    g.add(s);
+  }
+  return g;
+}
+function buildProceduralCar(colorHex, isPlayer) {
+  const car = new THREE.Group();
+  const paint = new THREE.MeshPhysicalMaterial({
+    color: colorHex, metalness: 0.55, roughness: 0.28,
+    clearcoat: 1.0, clearcoatRoughness: 0.12, envMapIntensity: 1.2,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.7, metalness: 0.3 });
+  // Bodi: profil samping aerodinamis (X=panjang, Y=tinggi) di-extrude selebar mobil.
+  const prof = new THREE.Shape();
+  prof.moveTo(-1.15, 0.18);
+  prof.lineTo(-1.15, 0.55);
+  prof.lineTo(-0.55, 0.58);
+  prof.lineTo(-0.42, 0.88);
+  prof.lineTo(0.18, 0.88);
+  prof.lineTo(0.58, 0.58);
+  prof.lineTo(1.05, 0.48);
+  prof.lineTo(1.20, 0.30);
+  prof.lineTo(1.18, 0.16);
+  prof.lineTo(-1.15, 0.18);
+  const bodyGeo = new THREE.ExtrudeGeometry(prof, { depth: 1.05, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2 });
+  bodyGeo.rotateY(-Math.PI / 2); // panjang jadi sumbu Z (depan +Z), lebar jadi X
+  bodyGeo.center();
+  const body = new THREE.Mesh(bodyGeo, paint);
+  body.position.y = 0.54; // bawah bodi ~0,18 di atas tanah
+  body.castShadow = true;
+  car.add(body);
+  // Kap mesin (scoop kecil di atas kap)
+  const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.5), paint);
+  scoop.position.set(0, 0.56, 0.78);
+  scoop.castShadow = true;
+  car.add(scoop);
+  // Bumper depan + belakang
+  for (const z of [1.18, -1.18]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.16, 0.12), darkMat);
+    b.position.set(0, 0.28, z);
+    b.castShadow = true;
+    car.add(b);
+  }
+  // Kaca depan (transparan, miring mengikuti kabin)
+  const glass = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.92, 0.5),
+    new THREE.MeshPhysicalMaterial({ color: 0x0a1420, metalness: 0.9, roughness: 0.06, transparent: true, opacity: 0.78, envMapIntensity: 1.4 }),
+  );
+  glass.position.set(0, 0.74, 0.40);
+  glass.rotation.x = -0.93; // miring ke belakang mengikuti slope kabin
+  car.add(glass);
+  // Lampu depan (emissive) + sorot untuk pemain
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff2c0, emissiveIntensity: 2.6 });
+  for (const x of [-0.32, 0.32]) {
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.05), headMat);
+    h.position.set(x, 0.52, 1.21);
+    car.add(h);
+  }
+  if (isPlayer) {
+    const beam = new THREE.SpotLight(0xfff2c0, 60, 42, 0.5, 0.5, 1.2);
+    beam.position.set(0, 0.6, 1.2);
+    const tgt = new THREE.Object3D();
+    tgt.position.set(0, 0, 14);
+    car.add(tgt);
+    beam.target = tgt;
+    car.add(beam);
+  }
+  // Lampu belakang (strip merah emissive)
+  const tail = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9, 0.07, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff2222, emissiveIntensity: 2.2 }),
+  );
+  tail.position.set(0, 0.62, -1.17);
+  car.add(tail);
+  // Spoiler: sayap belakang + 2 penyangga
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.04, 0.28), paint);
+  wing.position.set(0, 0.98, -1.08);
+  wing.castShadow = true;
+  car.add(wing);
+  for (const x of [-0.35, 0.35]) {
+    const sup = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.06), darkMat);
+    sup.position.set(x, 0.86, -1.08);
+    car.add(sup);
+  }
+  // 4 roda (simpan referensi untuk animasi putar)
+  const wheels = [];
+  for (const [x, z] of [[-0.52, 0.78], [0.52, 0.78], [-0.52, -0.78], [0.52, -0.78]]) {
+    const w = makeWheel();
+    w.position.set(x, WHEEL_R, z);
+    car.add(w);
+    wheels.push(w);
+  }
+  return { group: car, wheels };
+}
+function buildProceduralCars() {
   karts = ROSTER.map((r) => {
-    const inner = carScene.clone();
-    // warnai bodi (material bernama 'red' di raceCarRed.glb)
-    inner.traverse((o) => {
-      if (!o.isMesh) return;
-      o.castShadow = true;
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      const replaced = mats.map((m) => {
-        if (m && m.name === 'red') {
-          const nm = m.clone();
-          nm.color.setHex(r.color);
-          nm.metalness = 0.45; nm.roughness = 0.3; nm.envMapIntensity = 1.1;
-          return nm;
-        }
-        return m;
-      });
-      o.material = Array.isArray(o.material) ? replaced : replaced[0];
-    });
-    const wrap = new THREE.Group();
-    inner.position.set(-c.x, -box.min.y + 0.02, -c.z);
-    wrap.add(inner);
-    wrap.scale.setScalar(SCALE);
-    scene.add(wrap);
+    const { group, wheels } = buildProceduralCar(r.color, !!r.player);
+    scene.add(group);
     // api nitro
     const flame = makeFlame();
-    wrap.add(flame);
+    group.add(flame);
     // tag posisi melayang
     const { tex, cv } = tagTexture('P6', '#22242c');
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
     tag.scale.set(1.2, 0.9, 1);
     tag.position.set(0, 2.2, 0);
-    wrap.add(tag);
+    group.add(tag);
     return {
-      ...r, mesh: wrap, flame, tag, tagCv: cv, tagTex: tex, tagText: '',
+      ...r, mesh: group, flame, tag, tagCv: cv, tagTex: tex, tagText: '', wheels,
       pos: new THREE.Vector3(), heading: 0, speed: 0,
       sIdx: 0, lap: 0, progress: 0, offTrack: false,
       aiSpeed: 27 + Math.random() * 5, lat: (Math.random() - 0.5) * 5,
@@ -846,8 +977,27 @@ const camLook = new THREE.Vector3();
 function updateCamera(dt) {
   const p = karts[0];
   const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+  // R4: kamera khusus shot — closeup (mobil dekat) + env (lingkungan lebar).
+  // Harus di sini (tiap frame), karena updateCamera menimpa posisi kamera.
+  if (shot === 'closeup') {
+    camTarget.set(p.pos.x - fx * 3.4 - fz * 1.6, 1.7, p.pos.z - fz * 3.4 + fx * 1.6);
+    camera.position.lerp(camTarget, 1 - Math.exp(-6 * dt));
+    camLook.set(p.pos.x + fx * 2.5, 0.9, p.pos.z + fz * 2.5);
+    camera.lookAt(camLook);
+    camera.fov = 50; camera.updateProjectionMatrix();
+    return;
+  }
+  if (shot === 'env') {
+    camTarget.set(p.pos.x - fx * 26, 24, p.pos.z - fz * 26);
+    camera.position.lerp(camTarget, 1 - Math.exp(-6 * dt));
+    camLook.set(p.pos.x + fx * 18, 2, p.pos.z + fz * 18);
+    camera.lookAt(camLook);
+    camera.fov = 55; camera.updateProjectionMatrix();
+    return;
+  }
   const spdF = THREE.MathUtils.clamp(Math.abs(p.speed) / 38, 0, 1);
-  const dist = 8.5 + spdF * 1.8 + (p.boosting ? 1.5 : 0), height = 4.8 + spdF * 0.9;
+  // R4: kamera lebih dekat + rendah — mobil pemain besar dan jelas (kelemahan R3).
+  const dist = 6.8 + spdF * 1.5 + (p.boosting ? 1.2 : 0), height = 3.9 + spdF * 0.8;
   camTarget.set(p.pos.x - fx * dist, height, p.pos.z - fz * dist);
   const k = 1 - Math.exp(-4.5 * dt);
   camera.position.lerp(camTarget, k);
@@ -900,6 +1050,15 @@ function animate() {
   for (const k of karts) {
     k.mesh.position.copy(k.pos);
     k.mesh.rotation.y = k.heading;
+    // R4: roda berputar sesuai kecepatan (animasi roda)
+    const spin = (k.speed * dt) / WHEEL_R;
+    for (const w of k.wheels) w.rotation.x += spin;
+    // R4: speed trails di belakang mobil pemain saat nitro
+    if (k.player && k.boosting && phase === 'racing' && Math.random() < 0.7) {
+      const bx = k.pos.x - Math.sin(k.heading) * 1.6 + (Math.random() - 0.5) * 1.2;
+      const bz = k.pos.z - Math.cos(k.heading) * 1.6 + (Math.random() - 0.5) * 1.2;
+      spawnStreak(bx, bz, k.heading);
+    }
     k.tag.visible = (rankOf(k) <= 3 || k.player === true) && k.pos.distanceTo(karts[0].pos) < 34;
     k.flame.visible = k.boosting && phase === 'racing';
     if (k.flame.visible) {
@@ -910,6 +1069,7 @@ function animate() {
   drawMinimap();
   updatePuffs(dt);
   updateSparks(dt);
+  updateStreaks(dt);
   updateCamera(dt);
   renderer.render(scene, camera);
   frames++;
@@ -950,6 +1110,22 @@ function stageShot() {
     placeOnTrack(karts[3], straightIdx + 56, 1.2);
     placeOnTrack(karts[4], straightIdx + 74, -0.6);
     placeOnTrack(karts[5], straightIdx + 92, 2.4);
+  } else if (shot === 'closeup') {
+    // R4: mobil dari dekat — pemain di lurusan, kamera dekat (diatur di bawah)
+    placeOnTrack(P, straightIdx, 0);
+    placeOnTrack(karts[1], straightIdx + 18, 2.2);
+    placeOnTrack(karts[2], straightIdx + 34, -1.8);
+    placeOnTrack(karts[3], straightIdx - 20, 1.5);
+    placeOnTrack(karts[4], straightIdx + 52, 0.5);
+    placeOnTrack(karts[5], straightIdx - 38, -2.2);
+  } else if (shot === 'env') {
+    // R4: pemandangan lingkungan sirkuit — kamera tinggi/lebar (diatur di bawah)
+    placeOnTrack(P, straightIdx, 0);
+    placeOnTrack(karts[1], straightIdx + 16, 2.0);
+    placeOnTrack(karts[2], straightIdx + 30, -1.6);
+    placeOnTrack(karts[3], straightIdx - 18, 1.8);
+    placeOnTrack(karts[4], straightIdx + 48, 0.5);
+    placeOnTrack(karts[5], straightIdx - 36, -2.0);
   }
   for (let s = 0; s < 90; s++) {
     const dt = 1 / 60;
@@ -1002,31 +1178,9 @@ async function init() {
     asphaltMat.needsUpdate = true;
   } catch (e) { console.warn('asphalt texture failed', e); }
 
-  let carScene = null;
-  try {
-    carScene = await loadGLB('./assets/raceCarRed.glb');
-  } catch (e) { console.error('race car GLB failed', e); }
-  if (carScene) buildCars(carScene);
-  else {
-    // fallback minimal: mobil kotak (game tetap bisa dimainkan kalau GLB gagal)
-    karts = ROSTER.map((r) => {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 2.4),
-        new THREE.MeshStandardMaterial({ color: r.color, roughness: 0.35, metalness: 0.4 }));
-      body.position.y = 0.4; body.castShadow = true; g.add(body);
-      scene.add(g);
-      const { tex, cv } = tagTexture('P6', '#22242c');
-      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-      tag.scale.set(2.6, 1.95, 1); tag.position.set(0, 2.4, 0); g.add(tag);
-      return {
-        ...r, mesh: g, flame: makeFlame(), tag, tagCv: cv, tagTex: tex, tagText: '',
-        pos: new THREE.Vector3(), heading: 0, speed: 0, sIdx: 0, lap: 0, progress: 0,
-        offTrack: false, aiSpeed: 27 + Math.random() * 5, lat: (Math.random() - 0.5) * 5,
-        finished: false, finishTime: 0, nitro: 100, boosting: false, points: 0,
-      };
-    });
-    karts.forEach((k) => { k.mesh.add(k.flame); });
-  }
+  // Mobil R4: prosedural detail (in-code) — ganti GLB Kenney untuk mobil.
+  // GLB Kenney tetap dipakai untuk lingkungan (tribun, lampu, pits).
+  buildProceduralCars();
 
   // Properti Kenney
   try {
