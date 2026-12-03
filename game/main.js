@@ -1020,6 +1020,7 @@ function startSeries() {
   resetGrid();
   phase = 'countdown'; countT = 0; raceTime = 0;
   document.getElementById('finish').style.display = 'none';
+  document.getElementById('title').style.display = 'block';
   updateHUD();
 }
 function fmtTime(t) {
@@ -1112,6 +1113,8 @@ function endSeries() {
     `SERIES ${seriesIdx + 1} DONE — YOU P${pos}\n${lines.join('\n')}\n` +
     (seriesIdx < SERIES - 1 ? 'Press R for Series ' + (seriesIdx + 2) : 'Press R for championship result');
   el.style.display = 'block';
+  // Sembunyikan judul HUD supaya tidak menutupi panel hasil
+  document.getElementById('title').style.display = 'none';
 }
 function showChampionship() {
   const order = [...karts].sort((a, b) => b.points - a.points);
@@ -1120,6 +1123,8 @@ function showChampionship() {
   const champ = order[0].player ? 'YOU ARE THE CHAMPION!' : `${order[0].name} wins the championship`;
   el.textContent = `${champ}\n${lines.join('\n')}\nPress R to restart the championship`;
   el.style.display = 'block';
+  // Sembunyikan judul HUD supaya tidak menutupi panel hasil
+  document.getElementById('title').style.display = 'none';
   // Kembang api: 3 ledakan awal di langit saat panel final muncul
   // (di depan arah pandang — masuk frame atas, di langit di atas gedung,
   // tidak menutupi panel hasil di tengah layar)
@@ -1220,7 +1225,8 @@ function updateCamera(dt) {
     camera.fov = 50; camera.updateProjectionMatrix();
     return;
   }
-  if (shot === 'env') {
+  if (shot === 'env' || shot === 'champion') {
+    // champion: sudut lebar seperti env (trek + kota + langit) untuk shot final
     camTarget.set(p.pos.x - fx * 26, 24, p.pos.z - fz * 26);
     camera.position.lerp(camTarget, 1 - Math.exp(-6 * dt));
     camLook.set(p.pos.x + fx * 18, 2, p.pos.z + fz * 18);
