@@ -606,6 +606,85 @@ function updateSparks(dt) {
   sparkGeo.attributes.position.needsUpdate = true;
 }
 
+// ---------- kembang api (tambahan mas 23:00 WIB) ----------
+// Ledakan partikel warna-warni di langit saat panel final/kejuaraan muncul.
+// Sistem Points dengan warna per-partikel (vertexColors), 1 draw call.
+// Dipicu di showChampionship() + berulang tiap ~0,9 dtk selama phase
+// 'championshipDone', di langit tinggi (y 40–60) di sekitar trek —
+// tidak menutupi panel hasil (panel DOM di tengah, kembang api di langit).
+const FW_N = 480;
+const FW_BURST = 60;
+const FW_COLORS = [0x00e5ff, 0xff2d95, 0xffd94a, 0x39ff88, 0xff7a18, 0xb46bff];
+const fwGeo = new THREE.BufferGeometry();
+const fwPos = new Float32Array(FW_N * 3);
+const fwCol = new Float32Array(FW_N * 3);
+const fwVel = new Float32Array(FW_N * 3);
+const fwLife = new Float32Array(FW_N);
+fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPos, 3));
+fwGeo.setAttribute('color', new THREE.BufferAttribute(fwCol, 3));
+const fwPoints = new THREE.Points(fwGeo, new THREE.PointsMaterial({
+  map: smokeTex, vertexColors: true, size: 1.8, transparent: true, opacity: 0.95, depthWrite: false,
+}));
+fwPoints.frustumCulled = false;
+scene.add(fwPoints);
+let fwIdx = 0;
+function spawnFirework(x, y, z) {
+  const c = new THREE.Color(FW_COLORS[(Math.random() * FW_COLORS.length) | 0]);
+  for (let k = 0; k < FW_BURST; k++) {
+    const i = fwIdx++ % FW_N;
+    fwPos[i * 3] = x; fwPos[i * 3 + 1] = y; fwPos[i * 3 + 2] = z;
+    // arah acak di bola (ledakan), kecepatan 10–20
+    const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+    const sp = 10 + Math.random() * 10;
+    fwVel[i * 3] = sp * Math.sin(ph) * Math.cos(th);
+    fwVel[i * 3 + 1] = sp * Math.cos(ph);
+    fwVel[i * 3 + 2] = sp * Math.sin(ph) * Math.sin(th);
+    fwCol[i * 3] = c.r; fwCol[i * 3 + 1] = c.g; fwCol[i * 3 + 2] = c.b;
+    fwLife[i] = 1.2 + Math.random() * 0.6;
+  }
+  fwGeo.attributes.color.needsUpdate = true;
+}
+function updateFireworks(dt) {
+  let any = false;
+  for (let i = 0; i < FW_N; i++) {
+    if (fwLife[i] <= 0) continue;
+    any = true;
+    fwLife[i] -= dt;
+    fwPos[i * 3] += fwVel[i * 3] * dt;
+    fwPos[i * 3 + 1] += fwVel[i * 3 + 1] * dt;
+    fwPos[i * 3 + 2] += fwVel[i * 3 + 2] * dt;
+    fwVel[i * 3 + 1] -= 6 * dt; // gravitasi ringan (kembang api melayang lalu jatuh)
+    if (fwLife[i] <= 0) fwPos[i * 3 + 1] = -100; // sembunyikan saat mati
+  }
+  fwPoints.visible = any;
+  fwGeo.attributes.position.needsUpdate = true;
+}
+let fwTimer = 0;
+function fireworkPos() {
+  // Posisi ledakan: di DEPAN arah pandang pemain (masuk frame), jarak 40–60,
+  // tinggi 20–28 (langit atas frame), geser lateral ±20 supaya tidak menutupi
+  // panel hasil di tengah layar.
+  const p = karts[0];
+  const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+  const d = 40 + Math.random() * 20;
+  const lat = (Math.random() - 0.5) * 40;
+  return {
+    x: p.pos.x + fx * d - fz * lat,
+    y: 20 + Math.random() * 8,
+    z: p.pos.z + fz * d + fx * lat,
+  };
+}
+function fireworksTick(dt) {
+  // Selama panel kejuaraan tampil, ledakan baru tiap ~0,9 dtk di langit
+  if (phase !== 'championshipDone') return;
+  fwTimer -= dt;
+  if (fwTimer <= 0) {
+    fwTimer = 0.9;
+    const q = fireworkPos();
+    spawnFirework(q.x, q.y, q.z);
+  }
+}
+
 // ---------- speed trails (garis gerak saat nitro) ----------
 const streaks = [];
 for (let i = 0; i < 16; i++) {
@@ -1041,6 +1120,14 @@ function showChampionship() {
   const champ = order[0].player ? 'YOU ARE THE CHAMPION!' : `${order[0].name} wins the championship`;
   el.textContent = `${champ}\n${lines.join('\n')}\nPress R to restart the championship`;
   el.style.display = 'block';
+  // Kembang api: 3 ledakan awal di langit saat panel final muncul
+  // (di depan arah pandang — masuk frame atas, di langit di atas gedung,
+  // tidak menutupi panel hasil di tengah layar)
+  fwTimer = 0.9;
+  for (let b = 0; b < 3; b++) {
+    const q = fireworkPos();
+    spawnFirework(q.x, q.y, q.z);
+  }
 }
 
 // ---------- tabrakan antar mobil ----------
@@ -1215,6 +1302,8 @@ function animate() {
   drawMinimap();
   updatePuffs(dt);
   updateSparks(dt);
+  updateFireworks(dt);
+  fireworksTick(dt);
   updateStreaks(dt);
   updateCamera(dt);
   updateMoon();
@@ -1233,6 +1322,24 @@ function stageShot() {
   elCount.style.display = 'none';
   document.getElementById('hint').style.display = 'none';
   const P = karts[0];
+  if (shot === 'champion') {
+    // Mode uji kembang api: panel final + ledakan di langit (bukan shot submit)
+    placeOnTrack(P, straightIdx, 0);
+    placeOnTrack(karts[1], straightIdx + 16, 2.0);
+    placeOnTrack(karts[2], straightIdx + 30, -1.6);
+    placeOnTrack(karts[3], straightIdx - 18, 1.8);
+    placeOnTrack(karts[4], straightIdx + 48, 0.5);
+    placeOnTrack(karts[5], straightIdx - 36, -2.0);
+    karts[0].points = 75; karts[1].points = 55; karts[2].points = 43;
+    karts[3].points = 36; karts[4].points = 30; karts[5].points = 24;
+    for (const k of karts) { k.mesh.position.copy(k.pos); k.mesh.rotation.y = k.heading; }
+    phase = 'championshipDone';
+    showChampionship();
+    updateHUD();
+    updateCamera(1);
+    updateCamera(1);
+    return;
+  }
   if (shot === 'start') {
     resetGrid();
   } else if (shot === 'corner') {
