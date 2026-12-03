@@ -244,6 +244,54 @@ function canvasTex(w, h, draw) {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+// ---------- bulan (tambahan mas 22:52 WIB) ----------
+// Bulan stylized: cakram pucat bercahaya lembut + halo radial.
+// Bulan mengikuti kamera (skybox): tiap frame diposisikan di depan arah
+// pandang kamera, elevasi ~8°, supaya selalu mengisi langit di shot
+// env/corner/boost/closeup tanpa menutupi mobil/HUD atau lintasan.
+let moonMesh, moonGlow;
+{
+  const discTex = canvasTex(256, 256, (cx, w, h) => {
+    cx.fillStyle = '#fffbe8'; cx.beginPath(); cx.arc(128, 128, 126, 0, Math.PI * 2); cx.fill();
+    cx.fillStyle = 'rgba(210, 205, 180, 0.55)';
+    [[90, 90, 22], [160, 140, 16], [110, 170, 12]].forEach(([x, y, r]) => {
+      cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
+    });
+  });
+  moonMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(18, 32),
+    new THREE.MeshBasicMaterial({ map: discTex, transparent: true, fog: false }),
+  );
+  scene.add(moonMesh);
+  // Halo lembut: sprite radial gradient, additive
+  const glowTex = canvasTex(256, 256, (cx, w, h) => {
+    const g = cx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, 'rgba(255, 251, 232, 0.55)');
+    g.addColorStop(0.4, 'rgba(255, 251, 232, 0.18)');
+    g.addColorStop(1, 'rgba(255, 251, 232, 0)');
+    cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+  });
+  moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  moonGlow.scale.set(90, 90, 1);
+  scene.add(moonGlow);
+}
+function updateMoon() {
+  // Arah pandang kamera (proyeksi horizontal) — bulan di depan kamera,
+  // setinggi kamera (elevasi ~0°) supaya masuk frame env (frame atas ~+1°)
+  // maupun corner (frame atas ~+18°), digeser ke kiri supaya tidak menutupi
+  // panel TIME di tengah atas; mengisi langit tanpa menutupi HUD/mobil.
+  const fwd = new THREE.Vector3();
+  camera.getWorldDirection(fwd);
+  fwd.y = 0; fwd.normalize();
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const pos = new THREE.Vector3().copy(camera.position)
+    .addScaledVector(fwd, 300).addScaledVector(right, -110).add(new THREE.Vector3(0, 2, 0));
+  moonMesh.position.copy(pos);
+  moonMesh.lookAt(camera.position);
+  moonGlow.position.copy(pos);
+}
+
 // Tekstur jendela gedung (emissive): fasad gelap, jendela acak menyala.
 function windowsTexture(base, litRatio) {
   return canvasTex(128, 256, (cx, w, h) => {
@@ -461,7 +509,7 @@ function makeBillboard(x, z, rotY, w = 16, h = 6, main = 'Kara - Velocity', sub 
   // R4: billboard + papan petunjuk tambahan
   const d = frameAt(500);
   makeBillboard(d.a.x + d.nrm.x * (HALF_W + 15), d.a.z + d.nrm.z * (HALF_W + 15),
-    Math.atan2(d.tan.x, d.tan.z) + Math.PI, 14, 5.5, 'CHAMPIONSHIP', 'SEASON 2026', '#7dffce', 3.5);
+    Math.atan2(d.tan.x, d.tan.z) + Math.PI, 12, 4.5, 'CHAMPIONSHIP', 'SEASON 2026', '#7dffce', 3.5);
   const e = frameAt(40);
   makeBillboard(e.a.x + e.nrm.x * (HALF_W + 13), e.a.z + e.nrm.z * (HALF_W + 13),
     Math.atan2(e.tan.x, e.tan.z) + Math.PI, 10, 4, 'TURN 1', 'BRAKE >>>', '#ffd94a');
@@ -1169,6 +1217,7 @@ function animate() {
   updateSparks(dt);
   updateStreaks(dt);
   updateCamera(dt);
+  updateMoon();
   renderer.render(scene, camera);
   frames++;
   if (frames === 60) {
