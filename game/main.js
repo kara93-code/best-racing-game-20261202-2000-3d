@@ -309,6 +309,11 @@ function makeTree(scale = 1) {
   });
   return g;
 }
+// ---------- lampu neon di pohon (tambahan mas 22:48 WIB) ----------
+// Kumpulkan posisi lampu saat pohon ditebar, lalu satu InstancedMesh
+// (1 draw call untuk semua lampu) — bola kecil emissive warna-warni.
+const treeLightSpots = [];
+const TREE_LIGHT_COLORS = [0x00e5ff, 0xff2ea6, 0xffd94a, 0x7dffce];
 function scatterTrees(n, minDist, sMin, sMax, cluster = null) {
   let placed = 0, guard = 0;
   while (placed < n && guard++ < 800) {
@@ -322,15 +327,40 @@ function scatterTrees(n, minDist, sMin, sMax, cluster = null) {
     const p = new THREE.Vector3(x, 0, z);
     const near = pts[nearestSample(p)];
     if (Math.hypot(p.x - near.x, p.z - near.z) < HALF_W + minDist) continue;
-    const t = makeTree(sMin + Math.random() * (sMax - sMin));
+    const sc = sMin + Math.random() * (sMax - sMin);
+    const t = makeTree(sc);
     t.position.set(x, 0, z); t.rotation.y = Math.random() * Math.PI * 2;
     scene.add(t); placed++;
+    // 3 lampu neon per pohon, di permukaan kerucut (sudut acak)
+    [[1.0, 1.8], [0.8, 3.0], [0.5, 4.1]].forEach(([r, y], li) => {
+      const ang = Math.random() * Math.PI * 2;
+      treeLightSpots.push({
+        x: x + Math.cos(ang) * r * sc, y: y * sc, z: z + Math.sin(ang) * r * sc,
+        color: TREE_LIGHT_COLORS[(placed + li) % TREE_LIGHT_COLORS.length],
+      });
+    });
   }
 }
 scatterTrees(50, 5, 1.0, 1.9); // R4: lebih banyak pohon (36 -> 50)
 {
   const { a } = frameAt(cornerIdx + 26);
   scatterTrees(5, 2, 1.6, 2.2, [a.x, a.z, 26]);
+}
+// Satu InstancedMesh untuk semua lampu pohon (1 draw call)
+{
+  const lightGeo = new THREE.SphereGeometry(0.14, 8, 6);
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const lightMesh = new THREE.InstancedMesh(lightGeo, lightMat, treeLightSpots.length);
+  const m4 = new THREE.Matrix4();
+  const col = new THREE.Color();
+  treeLightSpots.forEach((s, i) => {
+    m4.makeTranslation(s.x, s.y, s.z);
+    lightMesh.setMatrixAt(i, m4);
+    lightMesh.setColorAt(i, col.setHex(s.color));
+  });
+  lightMesh.instanceMatrix.needsUpdate = true;
+  if (lightMesh.instanceColor) lightMesh.instanceColor.needsUpdate = true;
+  scene.add(lightMesh);
 }
 function tireStack(x, z, h = 3) {
   const g = new THREE.Group();
@@ -430,8 +460,8 @@ function makeBillboard(x, z, rotY, w = 16, h = 6, main = 'Kara - Velocity', sub 
     Math.atan2(c.tan.x, c.tan.z) + Math.PI, 14, 5.5, 'NITRO', 'BOOST ZONE', '#ff2ea6');
   // R4: billboard + papan petunjuk tambahan
   const d = frameAt(500);
-  makeBillboard(d.a.x + d.nrm.x * (HALF_W + 17), d.a.z + d.nrm.z * (HALF_W + 17),
-    Math.atan2(d.tan.x, d.tan.z) + Math.PI, 18, 7, 'CHAMPIONSHIP', 'SEASON 2026', '#7dffce');
+  makeBillboard(d.a.x + d.nrm.x * (HALF_W + 12), d.a.z + d.nrm.z * (HALF_W + 12),
+    Math.atan2(d.tan.x, d.tan.z) + Math.PI, 14, 5.5, 'CHAMPIONSHIP', 'SEASON 2026', '#7dffce');
   const e = frameAt(40);
   makeBillboard(e.a.x + e.nrm.x * (HALF_W + 13), e.a.z + e.nrm.z * (HALF_W + 13),
     Math.atan2(e.tan.x, e.tan.z) + Math.PI, 10, 4, 'TURN 1', 'BRAKE >>>', '#ffd94a');
@@ -707,6 +737,51 @@ function buildProceduralCar(colorHex, isPlayer) {
     sup.position.set(x, 0.86, -1.08);
     car.add(sup);
   }
+  // DETAIL-UP (revisi R4, Spesialis: prosedural in-code) — 8 detail baru:
+  // Grille depan (di antara lampu)
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.04), darkMat);
+  grille.position.set(0, 0.42, 1.22);
+  car.add(grille);
+  // Splitter depan (sayap bawah depan)
+  const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.04, 0.25), darkMat);
+  splitter.position.set(0, 0.16, 1.15);
+  splitter.castShadow = true;
+  car.add(splitter);
+  // Side skirt (kedua sisi bawah)
+  for (const x of [-0.55, 0.55]) {
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 1.5), darkMat);
+    skirt.position.set(x, 0.2, 0);
+    car.add(skirt);
+  }
+  // Spion samping (kedua sisi, dekat kaca depan)
+  for (const x of [-0.58, 0.58]) {
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.12), darkMat);
+    mirror.position.set(x, 0.78, 0.35);
+    car.add(mirror);
+  }
+  // Kaca samping (transparan, kedua sisi kabin)
+  const sideGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x0a1420, metalness: 0.9, roughness: 0.06, transparent: true, opacity: 0.78, envMapIntensity: 1.4 });
+  for (const x of [-0.56, 0.56]) {
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.35), sideGlassMat);
+    sg.position.set(x, 0.78, -0.05);
+    sg.rotation.y = x < 0 ? -Math.PI / 2 : Math.PI / 2;
+    car.add(sg);
+  }
+  // Diffuser belakang (bawah)
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.15), darkMat);
+  diffuser.position.set(0, 0.18, -1.15);
+  car.add(diffuser);
+  // Knalpot ganda (belakang)
+  for (const x of [-0.25, 0.25]) {
+    const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 10), darkMat);
+    ex.rotation.x = Math.PI / 2;
+    ex.position.set(x, 0.25, -1.22);
+    car.add(ex);
+  }
+  // Antena atap
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.25, 6), darkMat);
+  antenna.position.set(0, 1.05, -0.3);
+  car.add(antenna);
   // 4 roda (simpan referensi untuk animasi putar)
   const wheels = [];
   for (const [x, z] of [[-0.52, 0.78], [0.52, 0.78], [-0.52, -0.78], [0.52, -0.78]]) {
