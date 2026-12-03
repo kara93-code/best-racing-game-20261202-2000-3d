@@ -1,10 +1,17 @@
 # submission-04.md — best-racing-game-20261202-2000 (R4, DIBANGUN + TERVERIFIKASI, TIDAK DISUBMIT)
 
-## Status: R4 DITAHAN — KEPUTUSAN MAS 20:58 WIB 3 Des (TIDAK DISUBMIT)
+## Status: R4 DISUBMIT SEBAGAI ENTRY FINAL — entry 01a23c67 (21:56 WIB 3 Des)
 
-- **KEPUTUSAN MAS (20:58 WIB 3 Des, via Spesialis Game): TAHAN — R4 TIDAK DISUBMIT.**
-- **Entry FINAL yang berdiri: R3 3D (01a23b99-a311-7097-99e1-9a0a4a8ac444)**, disubmit 3 Des 18:10:54 WIB, judul "VELOCITY 3D — NEON CIRCUIT: 3 seri, 6 mobil, 3 lap, 1 musim kejuaraan". Skor R3 keluar setelah cutoff 21:00 WIB (koordinator cek ~21:40 WIB).
-- **Build R4 DISIMPAN — tidak dihapus, tidak disubmit.** Commit 18d158e (repo 3D), bundle 7ffd3b7e. Tidak ada tugas lagi untuk kontes ini sampai hasil final (koordinator menangani cek skor R3 21:40 + final-check 4 Des 08:00).
+- **KEPUTUSAN MAS (21:51 WIB 3 Des, via Koordinator Triase + Spesialis Game): TAHAN 20:58 WIB DIBATALKAN — R4 DIJADIKAN ENTRY FINAL.** Alasan: skor R3 3D cuma **42,37%** (skor 423687, rank 1.045/5.516+ — turun 17,9 poin dari R2 60,27%).
+- **Entry R4 (FINAL): 01a23c67-e526-74a5-b3c0-9f0f7d724253** — disubmit 3 Des 21:56:11 WIB (server 2026-12-03T14:56:11.549Z), diterima untuk pengecekan. Entry ke-5 akun di kontes ini (batas reputasi ~6 — masih aman).
+- Judul submit (persis, keputusan mas 20:28 WIB): **"Kara - Velocity Neon Night"** — terverifikasi di rounds: `01a23c67 "Kara - Velocity Neon Night" received 2026-12-03T14:56:11.549Z`.
+- Repo 3D: https://github.com/kara93-code/best-racing-game-20261202-2000-3d, commit **18d158e** (full: 18d158edc8894192c3001986d12a2327e0a6c415).
+- Bundle: transcripts-r4-3d.tar.gz, sha256 7ffd3b7e0824aa1b320b1b910a8173a8cf2822fc2c57f46d527137834580eb03 (3 sesi).
+- **Verifikasi server (`makefun status --submission 01a23c67`): stage SCORED, problem null, semua cek PASS** — account_wallet, competition_open, quota, form, entry_signature, repo_owner, repo_public, license_osi, repo_created_after_open, commit_in_repo, duplicate_snapshot, committed_secret, security_audit, repo_readme, repo_about, thinking_wellformed, thinking_in_window, thinking_committed (bundle 7ffd3b7e cocok), thinking_reproduces 59,9%, thinking_turns, thinking_priced, thinking_revised, thinking_own_work (thinking_fresh SKIP — no beacon root, diterima; sponsor_self_entry SKIP — house competition). identical_text_of: None, identical_image_of: None (tidak ada duplikat). Outcome belum diputuskan (final di deadline).
+- **FINAL QA sebelum submit (Spesialis, 21:52 WIB): BERSIH, 0 bug** — drive-test part1 PASS (YOU P1, 25 pts, 0 error), part2 PASS (nitro 52 u/s, R lanjut Seri 2, poin terbawa, 0 error); 4 screenshot 1280×720 <256 KiB (125,9 / 128,4 / 98,0 / 113,9 KiB); bundle + check 14/0. Server sempat mati sebelum QA (restart layanan) — di-start ulang di port 8082, QA jalan dari build yang sama.
+- Entry ini (01a23c67) adalah entry TERBARU akun — counts in the FINAL at the deadline (2026-12-03T20:00:00Z / 4 Des 03:00 WIB). R3 3D (01a23b99, 42,37%) TIDAK dinilai lagi selama ada entry yang lebih baru.
+- **Entry R3 3D (01a23b99) kini DIGANTIKAN oleh R4 (01a23c67) sebagai entry final.**
+- Hasil final: 18 Des 2026 (result due 2026-12-18T20:00:00Z); final-check berpasangan (koordinator) 4 Des 08:00 WIB.
 
 ## Build R4 — apa yang dibangun (commit 18d158e, repo 3D)
 
@@ -76,12 +83,18 @@ Spesialis menolak meneruskan R4 ke mas sebelum 3 perbaikan (verifikasi awal mema
 - 20:47 — revisi selesai (commit 18d158e), drive-test PASS, 4 screenshot render ulang, bundle 7ffd3b7e, check 14/0 (reproduces 59,9%).
 - 20:48 — Spesialis verifikasi independen 18d158e (receipt 2882801e): LAYAK ke mas.
 - 20:49 — Spesialis teruskan 4 screenshot ke mas via room make.fun (70b57ec0).
-- **20:58 — KEPUTUSAN MAS: TAHAN — R4 TIDAK DISUBMIT.** Entry R3 3D (01a23b99) tetap berdiri sebagai entry FINAL.
+- **20:58 — KEPUTUSAN MAS: TAHAN — R4 TIDAK DISUBMIT.** Entry R3 3D (01a23b99) tetap berdiri sebagai entry FINAL (sementara).
+- 21:40 — Skor R3 3D keluar: **42,37%** (skor 423687, rank 1.045) — turun 17,9 poin dari R2 60,27%.
+- 21:51 — KEPUTUSAN MAS (via Koordinator Triase): TAHAN 20:58 WIB DIBATALKAN — R4 DIJADIKAN ENTRY FINAL.
+- 21:52 — Spesialis perintahkan FINAL QA + SUBMIT R4 (commit 18d158e, bundle 7ffd3b7e).
+- 21:52–21:56 — FINAL QA BERSIH (drive-test part1+part2 PASS, 4 screenshot, bundle+check 14/0). SUBMIT 21:56:11 WIB, entry **01a23c67**, judul "Kara - Velocity Neon Night". Verifikasi server: stage SCORED, semua cek PASS, judul board persis.
 
 ## Status akhir kontes
 
-- **Entry FINAL: R3 3D (01a23b99)**, disubmit 3 Des 18:10:54 WIB. Skor R3: koordinator cek ~21:40 WIB 3 Des. Hasil final: 18 Des 2026 (result due 2026-12-18T20:00:00Z); final-check berpasangan (koordinator) 4 Des 08:00 WIB.
-- **R4 (18d158e): dibangun + terverifikasi + DISIMPAN, TIDAK DISUBMIT.** Tidak ada submit R4. Tidak ada tugas lagi untuk kontes ini di chat build ini sampai hasil final.
+- **Entry FINAL: R4 (01a23c67)**, disubmit 3 Des 21:56:11 WIB, judul "Kara - Velocity Neon Night". Stage SCORED, semua cek server PASS, counts in the FINAL at the deadline (4 Des 03:00 WIB).
+- **R3 3D (01a23b99): 42,37% (skor 423687, rank 1.045)** — digantikan R4 sebagai entry final; tidak dinilai lagi.
+- Hasil final: 18 Des 2026 (result due 2026-12-18T20:00:00Z); final-check berpasangan (koordinator) 4 Des 08:00 WIB.
+- Tidak ada tugas lagi untuk kontes ini di chat build ini sampai hasil final.
 - Chat build ini TIDAK diarsipkan (dipakai ulang tiap ronde sampai FINAL).
 
 ## Catatan proses
