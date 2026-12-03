@@ -1,4 +1,4 @@
-// VELOCITY 3D — NEON CIRCUIT (rebuild R3, ditulis di sesi build ini)
+// Kara - Velocity Neon Night (rebuild R3 + upgrade visual R4, ditulis di sesi build ini)
 // Balapan 3D malam hari: 3 seri kejuaraan x 3 lap, 6 mobil, 5 rival AI.
 // Kendali: WASD/panah, SHIFT nitro, R seri berikutnya.
 // Staging foto: ?shot=start|corner|overtake|boost
@@ -381,20 +381,27 @@ function fenceArc(i0, i1, side) {
 fenceArc(60, 210, 1);
 fenceArc(430, 560, -1);
 
-// ---------- billboard prosedural (VELOCITY NEON CIRCUIT) ----------
+// ---------- billboard prosedural (Kara - Velocity Neon Night) ----------
 function billboardTexture(main, sub, accent) {
   return canvasTex(512, 192, (cx, w, h) => {
     const grd = cx.createLinearGradient(0, 0, w, 0);
     grd.addColorStop(0, '#0a1030'); grd.addColorStop(0.5, '#141b4a'); grd.addColorStop(1, '#0a1030');
     cx.fillStyle = grd; cx.fillRect(0, 0, w, h);
     cx.strokeStyle = accent; cx.lineWidth = 6; cx.strokeRect(4, 4, w - 8, h - 8);
-    cx.fillStyle = '#ffffff'; cx.font = '900 64px Arial'; cx.textAlign = 'center';
+    cx.fillStyle = '#ffffff'; cx.textAlign = 'center';
+    // auto-fit: kecilkan font sampai muat (nama sirkuit baru lebih panjang)
+    let fs = 64;
+    cx.font = `900 ${fs}px Arial`;
+    while (cx.measureText(main).width > w - 24 && fs > 28) { fs -= 4; cx.font = `900 ${fs}px Arial`; }
     cx.fillText(main, w / 2, 92);
-    cx.fillStyle = accent; cx.font = '900 44px Arial';
+    cx.fillStyle = accent;
+    let fs2 = 44;
+    cx.font = `900 ${fs2}px Arial`;
+    while (cx.measureText(sub).width > w - 24 && fs2 > 20) { fs2 -= 4; cx.font = `900 ${fs2}px Arial`; }
     cx.fillText(sub, w / 2, 152);
   });
 }
-function makeBillboard(x, z, rotY, w = 16, h = 6, main = 'VELOCITY', sub = 'NEON CIRCUIT', accent = '#00d5ff') {
+function makeBillboard(x, z, rotY, w = 16, h = 6, main = 'Kara - Velocity', sub = 'Neon Night', accent = '#00d5ff') {
   const g = new THREE.Group();
   const tex = billboardTexture(main, sub, accent);
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
@@ -416,7 +423,7 @@ function makeBillboard(x, z, rotY, w = 16, h = 6, main = 'VELOCITY', sub = 'NEON
   // billboard besar di lurusan utama (menghadap trek)
   const { a, tan, nrm } = frameAt(120);
   const bx = a.x + nrm.x * (HALF_W + 16), bz = a.z + nrm.z * (HALF_W + 16);
-  makeBillboard(bx, bz, Math.atan2(tan.x, tan.z) + Math.PI, 20, 7.5, 'VELOCITY', 'NEON CIRCUIT', '#00d5ff');
+  makeBillboard(bx, bz, Math.atan2(tan.x, tan.z) + Math.PI, 20, 7.5, 'Kara - Velocity', 'Neon Night', '#00d5ff');
   // billboard kedua dekat hairpin (magenta)
   const c = frameAt(cornerIdx + 60);
   makeBillboard(c.a.x + c.nrm.x * (HALF_W + 15), c.a.z + c.nrm.z * (HALF_W + 15),
