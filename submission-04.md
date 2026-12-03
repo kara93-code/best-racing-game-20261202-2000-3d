@@ -1,5 +1,18 @@
 # submission-04.md — best-racing-game-20261202-2000 (R4, DIBANGUN + TERVERIFIKASI, TIDAK DISUBMIT)
 
+## Status: REVISI R4 DISUBMIT SEBAGAI ENTRY FINAL — entry 01a23cd8 (23:59 WIB 3 Des)
+
+- **REVISI R4 (6 item, perintah mas 22:48 + 22:52 + 23:00 WIB):** (1) billboard CHAMPIONSHIP UTUH, (2) judul HUD pill gelap, (3) mobil detail-up 11 detail, (4) lampu neon pohon 165 lampu, (5) BULAN stylized, (6) KEMBANG API saat panel final. Shot 3 diganti shot final (3-final.jpg: panel "YOU ARE THE CHAMPION!" + kembang api + bulan).
+- **Entry revisi (FINAL): 01a23cd8-622b-726a-92dd-794bbf0d1403** — disubmit 3 Des 23:59:03 WIB (server 2026-12-03T16:59:03.588Z), diterima untuk pengecekan. Entry ke-7 akun di kontes ini (round 7).
+- Judul submit (persis): **"Kara - Velocity Neon Night"** — terverifikasi di rounds: latest entry 01a23cd8 counts in the FINAL at the deadline (2026-12-03T20:00:00Z / 4 Des 03:00 WIB).
+- Repo 3D: https://github.com/kara93-code/best-racing-game-20261202-2000-3d, commit **2e09efa** (full: 2e09efa53cdfe7714142055e03789eae538c430a).
+- Bundle: transcripts-r4-rev6.tar.gz, sha256 0df6ce6911e7244ab561a767d596b9dcb3ca66176d8dbb85923d09d1e25be4c4 (3.822.541 byte, 3 sesi).
+- **Verifikasi server (`makefun status --submission 01a23cd8`): stage SCORED, 26 cek PASS** — thinking_reproduces PASS 64,6% (1078/1668), run_completes PASS (grade run selesai, exit 0). Outcome belum diputuskan (final di deadline).
+- **PERCOBAAN PERTAMA GAGAL (entry 01a23cd5, commit 03226cb, 23:56 WIB): stage REJECTED — run_completes FAIL (program exit code 1).** Akar masalah: screenshots/ di commit 03226cb berisi **5 file** (1-closeup, 2-corner, 3-env, 4-boost, 5-champion-test.jpg) — melanggar cap max 4 screenshot di main.ts → buildDossier lempar DossierError → main.ts exit 1. Perbaikan: commit 2e09efa menghapus 3-env.jpg + 5-champion-test.jpg (hanya 4 shot submit: closeup, corner, final, boost); main.ts lokal terverifikasi exit 0. Resubmit sebagai round 7 (entry 01a23cd8) — SCORED. Pelajaran: file uji JANGAN ikut di screenshots/ repo (cap max 4).
+- **LAMPU HIJAU Spesialis Game (23:55 WIB):** verifikasi independen terhadap HEAD 03226cb + bundle b8ec942e — semua 6 item terkonfirmasi visual, shot final terkonfirmasi (panel terbaca penuh 6 baris, kembang api di atas panel, bulan di kiri atas, trek + kota di latar). Submit 03226cb atas lampu hijau; 03226cb ditolak server (run_completes, 5 screenshot); diperbaiki ke 2e09efa + resubmit.
+- Entry ini (01a23cd8) adalah entry TERBARU akun — counts in the FINAL at the deadline (2026-12-03T20:00:00Z / 4 Des 03:00 WIB). Entry sebelumnya (01a23c67, R4; 01a23cd5, revisi percobaan 1) TIDAK dinilai lagi selama ada entry yang lebih baru.
+- Hasil final: setelah fase final berakhir 5 Des 03:00 WIB; cek final 4 Des 08:00 + backup 5 Des 07:39 (koordinator).
+
 ## Status: R4 DISUBMIT SEBAGAI ENTRY FINAL — entry 01a23c67 (21:56 WIB 3 Des)
 
 - **KEPUTUSAN MAS (21:51 WIB 3 Des, via Koordinator Triase + Spesialis Game): TAHAN 20:58 WIB DIBATALKAN — R4 DIJADIKAN ENTRY FINAL.** Alasan: skor R3 3D cuma **42,37%** (skor 423687, rank 1.045/5.516+ — turun 17,9 poin dari R2 60,27%).
