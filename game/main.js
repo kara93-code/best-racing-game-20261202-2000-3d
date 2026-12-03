@@ -987,9 +987,12 @@ function updateCamera(dt) {
   // R4: kamera khusus shot — closeup (mobil dekat) + env (lingkungan lebar).
   // Harus di sini (tiap frame), karena updateCamera menimpa posisi kamera.
   if (shot === 'closeup') {
-    camTarget.set(p.pos.x - fx * 3.4 - fz * 1.6, 1.7, p.pos.z - fz * 3.4 + fx * 1.6);
+    // R4 revisi: kamera 3/4 DEPAN — kap, kaca depan, lampu depan terlihat
+    // (upgrade mobil penuh; closeup belakang tidak menunjukkan detail depan).
+    // Jarak 5,0/2,5/2,0 supaya SELURUH mobil masuk frame (3,6 terlalu dekat).
+    camTarget.set(p.pos.x + fx * 5.0 + fz * 2.5, 2.0, p.pos.z + fz * 5.0 - fx * 2.5);
     camera.position.lerp(camTarget, 1 - Math.exp(-6 * dt));
-    camLook.set(p.pos.x + fx * 2.5, 0.9, p.pos.z + fz * 2.5);
+    camLook.set(p.pos.x, 0.8, p.pos.z);
     camera.lookAt(camLook);
     camera.fov = 50; camera.updateProjectionMatrix();
     return;
@@ -1110,7 +1113,9 @@ function stageShot() {
     placeOnTrack(karts[4], straightIdx + 42, 0.5);
     placeOnTrack(karts[5], straightIdx - 45, -2.6);
   } else if (shot === 'boost') {
-    placeOnTrack(P, straightIdx, 0);
+    // R4 revisi (a): pemain di DEPAN (P1) — sudah menyalip, nitro aktif.
+    // (Pre-sim saja tidak mengubah peringkat karena semua mobil ikut maju.)
+    placeOnTrack(P, straightIdx + 120, 0);
     P.nitro = 100; P.boosting = true;
     placeOnTrack(karts[1], straightIdx + 22, 2.0);
     placeOnTrack(karts[2], straightIdx + 38, -1.8);
@@ -1134,7 +1139,11 @@ function stageShot() {
     placeOnTrack(karts[4], straightIdx + 48, 0.5);
     placeOnTrack(karts[5], straightIdx - 36, -2.0);
   }
-  for (let s = 0; s < 90; s++) {
+  // R4 revisi (a): staging bervariasi antar shot — jangan semua di ~1,7 dtk P6/6.
+  // closeup 60 frame (~1,2 dtk, baru start), corner 180 (~3,2 dtk, di tikungan),
+  // env 90 (~1,7 dtk), boost 300 (~5,2 dtk, pemain sudah maju, posisi berubah).
+  const preFrames = shot === 'closeup' ? 60 : shot === 'corner' ? 180 : shot === 'boost' ? 300 : 90;
+  for (let s = 0; s < preFrames; s++) {
     const dt = 1 / 60;
     raceTime += dt;
     for (let i = 0; i < karts.length; i++) {
