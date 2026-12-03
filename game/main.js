@@ -623,7 +623,7 @@ const fwLife = new Float32Array(FW_N);
 fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPos, 3));
 fwGeo.setAttribute('color', new THREE.BufferAttribute(fwCol, 3));
 const fwPoints = new THREE.Points(fwGeo, new THREE.PointsMaterial({
-  map: smokeTex, vertexColors: true, size: 1.8, transparent: true, opacity: 0.95, depthWrite: false,
+  map: smokeTex, vertexColors: true, size: 2.2, transparent: true, opacity: 0.95, depthWrite: false,
 }));
 fwPoints.frustumCulled = false;
 scene.add(fwPoints);
@@ -661,16 +661,16 @@ function updateFireworks(dt) {
 }
 let fwTimer = 0;
 function fireworkPos() {
-  // Posisi ledakan: di DEPAN arah pandang pemain (masuk frame), jarak 40–60,
-  // tinggi 20–28 (langit atas frame), geser lateral ±20 supaya tidak menutupi
-  // panel hasil di tengah layar.
+  // Posisi ledakan: di DEPAN arah pandang pemain (masuk frame), jarak 35–50,
+  // tinggi 14–22 (tengah-atas frame, tidak terpotong tepi atas), geser lateral
+  // ±20 supaya tidak menutupi panel hasil di tengah layar.
   const p = karts[0];
   const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
-  const d = 40 + Math.random() * 20;
+  const d = 35 + Math.random() * 15;
   const lat = (Math.random() - 0.5) * 40;
   return {
     x: p.pos.x + fx * d - fz * lat,
-    y: 20 + Math.random() * 8,
+    y: 14 + Math.random() * 8,
     z: p.pos.z + fz * d + fx * lat,
   };
 }
@@ -1341,6 +1341,9 @@ function stageShot() {
     for (const k of karts) { k.mesh.position.copy(k.pos); k.mesh.rotation.y = k.heading; }
     phase = 'championshipDone';
     showChampionship();
+    // Kembangkan burst awal 0,6 dtk supaya di screenshot sudah mekar lebar
+    // (bukan titik kecil di tepi atas) — terlihat jelas sebagai kembang api
+    updateFireworks(0.6);
     updateHUD();
     updateCamera(1);
     updateCamera(1);
