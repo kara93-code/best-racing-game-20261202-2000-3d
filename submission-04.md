@@ -11,7 +11,7 @@
 - **FINAL QA sebelum submit (Spesialis, 21:52 WIB): BERSIH, 0 bug** — drive-test part1 PASS (YOU P1, 25 pts, 0 error), part2 PASS (nitro 52 u/s, R lanjut Seri 2, poin terbawa, 0 error); 4 screenshot 1280×720 <256 KiB (125,9 / 128,4 / 98,0 / 113,9 KiB); bundle + check 14/0. Server sempat mati sebelum QA (restart layanan) — di-start ulang di port 8082, QA jalan dari build yang sama.
 - Entry ini (01a23c67) adalah entry TERBARU akun — counts in the FINAL at the deadline (2026-12-03T20:00:00Z / 4 Des 03:00 WIB). R3 3D (01a23b99, 42,37%) TIDAK dinilai lagi selama ada entry yang lebih baru.
 - **Entry R3 3D (01a23b99) kini DIGANTIKAN oleh R4 (01a23c67) sebagai entry final.**
-- Hasil final: 18 Des 2026 (result due 2026-12-18T20:00:00Z); final-check berpasangan (koordinator) 4 Des 08:00 WIB.
+- Hasil final: setelah fase final berakhir 5 Des 03:00 WIB (resultsOut masih false saat submit); cek final 4 Des 08:00 + backup 5 Des 07:39 (koordinator).
 
 ## Build R4 — apa yang dibangun (commit 18d158e, repo 3D)
 
@@ -93,7 +93,7 @@ Spesialis menolak meneruskan R4 ke mas sebelum 3 perbaikan (verifikasi awal mema
 
 - **Entry FINAL: R4 (01a23c67)**, disubmit 3 Des 21:56:11 WIB, judul "Kara - Velocity Neon Night". Stage SCORED, semua cek server PASS, counts in the FINAL at the deadline (4 Des 03:00 WIB).
 - **R3 3D (01a23b99): 42,37% (skor 423687, rank 1.045)** — digantikan R4 sebagai entry final; tidak dinilai lagi.
-- Hasil final: 18 Des 2026 (result due 2026-12-18T20:00:00Z); final-check berpasangan (koordinator) 4 Des 08:00 WIB.
+- Hasil final: setelah fase final berakhir 5 Des 03:00 WIB (resultsOut masih false saat submit); cek final 4 Des 08:00 + backup 5 Des 07:39 (koordinator).
 - Tidak ada tugas lagi untuk kontes ini di chat build ini sampai hasil final.
 - Chat build ini TIDAK diarsipkan (dipakai ulang tiap ronde sampai FINAL).
 
